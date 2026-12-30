@@ -1,14 +1,13 @@
-import { createCipheriv, createECDH, createHash, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, timingSafeEqual, type webcrypto } from 'node:crypto'
+import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type webcrypto } from 'node:crypto'
 import { buildPlan } from '../shared/plan.ts'
 import { runsOf } from '../shared/maf.ts'
 import { clockIn, due, evening, morning, type Kind, type Message } from '../shared/remind.ts'
-import type { Store } from './store.ts'
-import { load, readState } from './sync.ts'
+import { load, readState } from '../shared/data.ts'
+import { devices, dropDevice, type Device } from '../shared/devices.ts'
+import type { Store } from '../shared/store.ts'
 
 /* Reminders as web push, with Node's own crypto. The text is encrypted for the device, so the push service cannot read it (RFC 8291). */
 
-export interface Device { endpoint: string; p256dh: string; auth: string; tz: string }
-interface PushDoc { devices: Device[]; origin?: string }
 interface Vapid { publicKey: string; privateKey: webcrypto.JsonWebKey }
 const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64url'), un64 = (s: string) => Buffer.from(s, 'base64url')
 const SERVICES = [/^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.push\.apple\.com$/, /\.notify\.windows\.com$/]
@@ -51,22 +50,12 @@ export function authorization(v: Vapid, endpoint: string, origin?: string, now =
   return `vapid t=${text}.${b64(sign('sha256', Buffer.from(text), { key: createPrivateKey({ key: v.privateKey, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }))}, k=${v.publicKey}`
 }
 
-const read = async (s: Store): Promise<PushDoc> => (await s.get<PushDoc>('push')) ?? { devices: [] }
-export const info = async (s: Store) => ({ key: (await vapid(s)).publicKey, devices: (await read(s)).devices.length })
-export async function addDevice(s: Store, d: Device, origin?: string) {
-  const p = await read(s), devices = [...p.devices.filter(x => x.endpoint !== d.endpoint), d].slice(-10)
-  await s.put('push', { devices, origin: origin?.startsWith('https://') ? origin : p.origin })
-  return devices.length
-}
-export async function dropDevice(s: Store, endpoint: string) {
-  const p = await read(s), devices = p.devices.filter(x => x.endpoint !== endpoint)
-  if (devices.length < p.devices.length) await s.put('push', { ...p, devices })
-  return devices.length
-}
-
+/** Makes the key once, so a page without a server can offer reminders. */
+export const prepare = async (s: Store) => { await vapid(s) }
+export const info = async (s: Store) => ({ key: (await vapid(s)).publicKey, devices: (await devices(s)).devices.length })
 /** Sends to every device, or to one. Devices that no longer exist are forgotten. */
 async function send(s: Store, m: Message, fetcher: typeof fetch, only?: string) {
-  const p = await read(s), v = await vapid(s); let sent = 0, failed = 0, gone = 0
+  const p = await devices(s), v = await vapid(s); let sent = 0, failed = 0, gone = 0
   for (const d of p.devices.filter(x => !only || x.endpoint === only)) {
     try {
       const r = await fetcher(d.endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), headers: { Authorization: authorization(v, d.endpoint, p.origin), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '7200', Urgency: 'high' }, body: new Uint8Array(encrypt(JSON.stringify(m), d)) })
@@ -84,7 +73,7 @@ export async function test(s: Store, endpoint?: string, fetcher: typeof fetch = 
 
 /** Sends what is due now. The large history is read only when something is. */
 export async function remind(s: Store, now = new Date(), fetcher: typeof fetch = fetch): Promise<Kind[]> {
-  const tz = (await read(s)).devices.at(-1)?.tz; if (!tz) return []
+  const tz = (await devices(s)).devices.at(-1)?.tz; if (!tz) return []
   const state = await readState(s); if (!state.settings.remind) return []
   const at = clockIn(tz, now), log = (await s.get<Partial<Record<Kind, string>>>('pushsent')) ?? {}, kinds = due(state.settings.remind, at, log), out: Kind[] = []
   if (!kinds.length) return out
@@ -95,17 +84,4 @@ export async function remind(s: Store, now = new Date(), fetcher: typeof fetch =
     log[k] = at.day; await s.put('pushsent', log); if (r?.sent) out.push(k)
   }
   return out
-}
-
-/* ---- online ---- */
-export const sameSecret = (a: string, b: string) => { const h = (x: string) => createHash('sha256').update(x).digest(); return !!b && timingSafeEqual(h(a), h(b)) }
-let token: { value: string; until: number } | null = null
-/** Access token of the account Cloud Run runs as. It needs the role Cloud Datastore User. */
-export async function serviceToken(fetcher: typeof fetch = fetch) {
-  if (token && token.until > Date.now()) return token.value
-  const r = await fetcher('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token', { headers: { 'Metadata-Flavor': 'Google' }, signal: AbortSignal.timeout(5000) })
-  if (!r.ok) throw new Error(`Google's server account answered ${r.status}.`)
-  const t = await r.json() as { access_token: string; expires_in: number }
-  token = { value: t.access_token, until: Date.now() + (t.expires_in - 120) * 1000 }
-  return token.value
 }

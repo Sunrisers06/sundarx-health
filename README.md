@@ -32,69 +32,69 @@ The logo is `public/sundarx-health.svg` and the icon is `public/icon.svg`.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the app |
-| `npm test` | Test the plan, rewards, sign-in and storage rules |
+| `npm test` | Test the plan, rewards, reminders and storage rules |
 | `npm run check` | Check types |
 | `npm run build`, then `npm start` | Build and run the production version |
 
-## Which data is shown
+## Where it runs
 
-| Mode | When | Who can open it |
+| Where | Who can open it | What it shows |
 |---|---|---|
-| Local | `LOCAL_OPEN=1` and a key | Only this computer |
-| Sign-in | Firebase settings and `OWNER_EMAIL` | Only that Google account |
-| Sample | Anything else | Anyone, with made-up data |
+| Your computer, `LOCAL_OPEN=1` and a key | Only that computer | Your data, stored in `data` |
+| Your computer, without a key | Only that computer | Made-up data |
+| GitHub Pages | Anyone sees the login page, only your accounts get past it | Your data, from the private storage |
 
-Real data is never served in any other case.
+## Publish it on GitHub
 
-## Put it on GitHub
+GitHub Pages can only show files, and it cannot keep them private. So three parts work together:
 
-`.env` and `data/` are ignored by Git. Check with `git status` before the first commit: neither should be listed.
+- **GitHub Pages** shows the app. Before sign-in it shows only the login page.
+- **A GitHub job** (`.github/workflows/update.yml`) reads Garmin about every 15 minutes with the key from your GitHub secrets.
+- **Firebase** (free plan) signs you in with Google and keeps your data. Its rules let in only the accounts in your secrets. The job sets those rules itself, before it writes any data.
 
-```
-git add .
-git status
-git commit -m "SundarX Health"
-git remote add origin https://github.com/YOUR-NAME/YOUR-REPO.git
-git push -u origin main
-```
+### Set it up once
 
-Create the repository as **private**.
+1. **Garmin's terms:** check on the page where you made the key that you may use it in an online service.
+2. **GitHub:** Settings > Pages > Source: **GitHub Actions**.
+3. **Firebase:** on console.firebase.google.com create a project. Google Analytics is not needed.
+   - Build > Authentication > Sign-in method: turn on **Google**, and nothing else.
+   - Authentication > Settings > Authorized domains: add `YOUR-NAME.github.io`.
+   - Build > Firestore Database: create one in **production mode**, with the name `(default)`.
+   - Project settings > General: add a web app and copy its `apiKey`.
+   - Project settings > Service accounts: **Generate new private key**. It downloads a file.
+4. **GitHub:** Settings > Secrets and variables > Actions > New repository secret, for each of these:
 
-## Publish with Google AI Studio
+| Secret | Value |
+|---|---|
+| `OWNER_EMAIL` | Your Google account |
+| `OWNER_EMAIL_2` | Your second Google account, optional |
+| `FIREBASE_API_KEY` | The `apiKey` of the web app |
+| `FIREBASE_SERVICE_ACCOUNT` | Everything inside the downloaded file |
+| `GARMIN_PERSONAL_API_KEY` | Your Garmin key |
 
-A private repository still publishes to a public web address, so set up sign-in before you add the Garmin key.
+5. **Delete the downloaded file.** It opens your whole Firebase project.
+6. **GitHub > Actions:** run "Publish the page", then "Update from Garmin". The first update can take more than half an hour.
+7. **Test it:** both accounts get in, and a third one does not.
 
-1. **Read Garmin's terms first.** Check on the page where you made the key that you may store it in a hosted service. If not, keep the app on your computer.
-2. **Test the import** with a small empty private repository. Google's docs do not confirm that private repositories can be imported.
-3. **Import this repository** and publish it with no secrets. You should see sample data.
-4. **Create the online storage.** In a Firebase project, turn on Google sign-in, add the published address to the authorized domains, and create a Firestore database.
-5. **Protect it.** Put your own email in `firestore.rules` and publish those rules in the Firestore console.
-6. **Add these in AI Studio's Secrets panel:** `OWNER_EMAIL`, `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID`, and `FIRESTORE_DATABASE_ID` if yours is not `(default)`. Do not add `LOCAL_OPEN`. Google's docs do not show GitHub secrets reaching the published app.
-7. **Test sign-in.** Your account should get in. A second account, and a private window, should not.
-8. **Only then add `GARMIN_PERSONAL_API_KEY`**, publish again, and press Sync now.
+### Good to know
 
-The online copy starts with its own empty storage. It imports your Garmin history again, but plan changes and rewards from your computer do not move over.
+- The sync button in the online app shows what the last job brought. It cannot call Garmin itself, because then the key would be in the page. GitHub sometimes starts the job late.
+- GitHub turns off timed jobs after 60 days without changes in a public repository, and sends an email first. Turn it on again under Actions.
+- The job's log is public. It never prints your data.
+- The online copy has its own storage. Plan changes, shoes and rewards from your computer do not move over.
 
 ## Reminders on your phone
 
 Turn them on in Settings > Reminders, on each device that should get them. A morning message has today's run, an evening one asks you to wear your watch, and Sunday evening says your review is ready.
 
 - **On your computer** they work while the app is running.
-- **On your phone** they work only after you publish, because phones accept them only from a secure web address. On an iPhone, first use Share > Add to Home Screen and open the app from there.
+- **On your phone** they come from the GitHub job, so up to half an hour late. On an iPhone, first use Share > Add to Home Screen and open the app from there.
 
-The published app sleeps when nobody uses it, so a clock from outside has to wake it. This part has not been tested online yet:
-
-1. Add `REMIND_SECRET` to the secrets: a random text of 24 characters or more.
-2. Give the app's Cloud Run service account the role "Cloud Datastore User".
-3. In Cloud Scheduler, make a job that calls `POST https://YOUR-ADDRESS/api/remind` every 10 minutes with the header `x-remind-secret` set to the same text.
-
-The messages are encrypted on the way through Google, Apple, Mozilla or Microsoft, but they do show on your lock screen.
-
-Before you publish, the calendar file in Plan > Adjust can remind you on the phone. Google Calendar may replace its alarm with your own default.
+The messages are encrypted on the way through Google, Apple, Mozilla or Microsoft, but they do show on your lock screen. The calendar file in Plan > Adjust can remind you too. Google Calendar may replace its alarm with your own default.
 
 ## When the Garmin key expires
 
-Make a new key on Garmin's site, replace it in `.env` (and in the Secrets panel if you published), and restart the app. Set the new expiry date in Settings to get a reminder two weeks before.
+Make a new key on Garmin's site, replace it in `.env` and in your GitHub secrets, and restart the app. Set the new expiry date in Settings to get a reminder two weeks before.
 
 ## How the numbers work
 

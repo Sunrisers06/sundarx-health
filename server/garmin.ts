@@ -1,6 +1,7 @@
 import { Decoder, Stream as FitStream } from '@garmin/fitsdk'
 import { unzipSync } from 'fflate'
-import { BEST_M, PACE_FROM, type Activity, type Day, type Form, type Hist, type Sport, type Stream } from '../shared/types.ts'
+import { BEST_M, PACE_FROM, type Activity, type Day, type Form, type Hist, type Stream } from '../shared/types.ts'
+import { sportOf } from '../shared/data.ts'
 import { garminKey } from './config.ts'
 
 const BASE = 'https://personal.connectapi.garmin.com'
@@ -39,8 +40,6 @@ async function json<T>(path: string): Promise<T | null> {
   return t ? JSON.parse(t) as T : null
 }
 
-export const sportOf = (k: string): Sport =>
-  /running|run$/.test(k) ? 'run' : /walk|hiking/.test(k) ? 'walk' : /cycling|biking/.test(k) ? 'ride' : /soccer|football/.test(k) ? 'football' : /strength|cardio|hiit|yoga|pilates/.test(k) ? 'gym' : 'other'
 const round = (n: unknown, p = 0) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 10 ** p) / 10 ** p : undefined)
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

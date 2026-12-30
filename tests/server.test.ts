@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose'
 import { bestsOf, digest, formOf, outline } from '../server/garmin.ts'
-import { isOwner } from '../server/auth.ts'
-import { firestoreStore, localStore } from '../server/store.ts'
-import { readState, writeState } from '../server/sync.ts'
+import { localStore } from '../server/store.ts'
+import { readState, writeState } from '../shared/data.ts'
 
 const rec = (n: number, f: (i: number) => object) => Array.from({ length: n }, (_, i) => ({ timestamp: new Date(1e12 + i * 1000), distance: i * 2.5, enhancedSpeed: 2.5, heartRate: 140, cadence: 80, ...f(i) }))
 describe('run files', () => {
@@ -45,35 +43,10 @@ describe('route outline', () => {
   it('has north at the top', () => { const s = outline(Array.from({ length: 50 }, (_, i) => ({ positionLat: semi(20 + i / 1000), positionLong: semi(77) })))!; expect(s[1]).toBe(1000); expect(s.at(-1)).toBe(0) })
   it('gives null without GPS or when standing still', () => { expect(outline(Array.from({ length: 100 }, () => ({})))).toBe(null); expect(outline(loop(20, 77, 0.00001))).toBe(null) })
 })
-describe('sign-in', async () => {
-  const { privateKey, publicKey } = await generateKeyPair('RS256'), other = await generateKeyPair('RS256')
-  const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), kid: 'a', alg: 'RS256' }] })
-  const tok = (c: object, o: { iss?: string; aud?: string; exp?: string; key?: typeof privateKey } = {}) => new SignJWT({ email: 'me@example.com', email_verified: true, ...c }).setProtectedHeader({ alg: 'RS256', kid: 'a' }).setIssuer(o.iss ?? 'https://securetoken.google.com/p').setAudience(o.aud ?? 'p').setExpirationTime(o.exp ?? '1h').sign(o.key ?? privateKey)
-  const ok = async (t: Promise<string>, owner = 'me@example.com') => isOwner(await t, keys, 'p', owner)
-  it('lets only the owner in', async () => {
-    expect(await ok(tok({}))).toBe(true); expect(await ok(tok({ email: 'you@example.com' }))).toBe(false)
-    expect(await ok(tok({ email_verified: false }))).toBe(false); expect(await ok(tok({}), '')).toBe(false)
-  })
-  it('rejects forged, expired and foreign tokens', async () => {
-    await expect(ok(tok({}, { key: other.privateKey }))).rejects.toThrow(); await expect(ok(tok({}, { exp: '-1h' }))).rejects.toThrow()
-    await expect(ok(tok({}, { aud: 'q' }))).rejects.toThrow(); await expect(ok(tok({}, { iss: 'https://evil' }))).rejects.toThrow()
-  })
-})
 describe('storage', () => {
   it('SQLite keeps documents and refuses an outdated save', async () => {
     const s = await localStore(':memory:'), a = await readState(s); a.settings.yearTarget = 1300
     expect((await writeState(s, a))!.rev).toBe(1); expect(await writeState(s, a)).toBe(null); expect((await readState(s)).settings.yearTarget).toBe(1300)
     await s.put('acts_2026', [1]); await s.put('actsX', [1]); expect(await s.list('acts_')).toEqual(['acts_2026'])
-  })
-  it('Firestore speaks its REST format', async () => {
-    const db = new Map<string, unknown>(), seen: string[] = []
-    const fake = (async (u: string, i: RequestInit) => {
-      seen.push((i.headers as Record<string, string>).Authorization); const url = new URL(u), id = url.pathname.split('/maf')[1].slice(1)
-      if (i.method === 'PATCH') { db.set(id, JSON.parse(i.body as string)); return Response.json({}) }
-      if (!id) return Response.json({ documents: [...db.keys()].map(k => ({ name: 'x/maf/' + k })) })
-      return db.has(id) ? Response.json(db.get(id)) : new Response('', { status: 404 })
-    }) as unknown as typeof fetch
-    const s = firestoreStore('T', fake); expect(await s.get('none')).toBe(null); await s.put('days_2027', [{ d: 'x' }]); expect(await s.get('days_2027')).toEqual([{ d: 'x' }])
-    expect(await s.list('days_')).toEqual(['days_2027']); expect(new Set(seen)).toEqual(new Set(['Bearer T']))
   })
 })

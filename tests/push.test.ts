@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, verify } from 'node:crypto'
-import { addDevice, authorization, encrypt, info, remind, sameSecret, serviceToken, test as sendTest, validDevice } from '../server/push.ts'
-import { catchUp, readState, writeState } from '../server/sync.ts'
-import type { Store } from '../server/store.ts'
+import { authorization, encrypt, info, remind, test as sendTest, validDevice } from '../server/push.ts'
+import { addDevice } from '../shared/devices.ts'
+import { catchUp } from '../server/sync.ts'
+import { readState, writeState } from '../shared/data.ts'
+import type { Store } from '../shared/store.ts'
 import { clockIn, due, evening, morning } from '../shared/remind.ts'
 import { defaultState } from '../shared/defaults.ts'
 import { buildPlan } from '../shared/plan.ts'
@@ -44,8 +46,6 @@ describe('push messages', () => {
     const f = vi.fn(async (u: unknown) => new Response(null, { status: String(u).endsWith('a') ? 201 : String(u).endsWith('b') ? 410 : 500 })); vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(await sendTest(s, undefined, f as never)).toEqual({ sent: 1, failed: 2 }); expect((await info(s)).devices).toBe(2)
   })
-  it('compares the secret without giving hints', () => { expect(sameSecret('a'.repeat(24), 'a'.repeat(24))).toBe(true); expect(sameSecret('a', 'a'.repeat(24))).toBe(false); expect(sameSecret('', '')).toBe(false) })
-  it('reads the server account once and keeps it', async () => { const f = vi.fn(async () => Response.json({ access_token: 'tok', expires_in: 3600 })); expect(await serviceToken(f as never)).toBe('tok'); expect(await serviceToken(f as never)).toBe('tok'); expect(f).toHaveBeenCalledTimes(1) })
 })
 
 describe('when a reminder goes out', () => {

@@ -21,7 +21,7 @@ export function RemindCard() {
     if (mode === 'sample' || !able()) return
     let live = true
     void (async () => {
-      const i = await api.push(), have = await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription() ?? null, good = have && Notification.permission === 'granted' && sameKey(have, i.key) ? have : null
+      const i = await api.push(), have = await (await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL))?.pushManager.getSubscription() ?? null, good = have && Notification.permission === 'granted' && sameKey(have, i.key) ? have : null
       if (good) i.devices = (await api.pushOn(good.toJSON(), zone())).devices // keeps the address and the time zone fresh
       if (live) { setInfo(i); setSub(good) }
     })().catch(e => { if (live) setErr((e as Error).message) })
@@ -32,7 +32,7 @@ export function RemindCard() {
   const on = () => run(async () => {
     const ok = await Notification.requestPermission(); setDenied(ok === 'denied')
     if (ok !== 'granted') return
-    const i = await api.push(); await navigator.serviceWorker.register('/sw.js'); const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription()
+    const i = await api.push(); await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`); const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription()
     if (old && !sameKey(old, i.key)) await old.unsubscribe()
     const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(i.key) })
     try { i.devices = (await api.pushOn(s.toJSON(), zone())).devices } catch (e) { await s.unsubscribe(); throw e }
@@ -53,11 +53,10 @@ export function RemindCard() {
     {why ? <p className="muted">{why}</p> : <>
       <div className="field"><div><b>{sub ? 'On for this device' : 'Off for this device'}</b><small>{others > 0 ? `On for ${others} other ${others === 1 ? 'device' : 'devices'}` : 'Your run in the morning, your watch in the evening'}</small></div>{sub ? <Btn onClick={off} disabled={busy}>Turn off</Btn> : <Btn kind="main" onClick={on} disabled={busy || !info}>Turn on</Btn>}</div>
       {sub && <>{(Object.keys(TIMES) as Slot[]).map(k => <Time key={k} k={k} value={r?.[k]} onSet={v => set(k, v)} />)}
-        <div className="row"><Btn onClick={test} disabled={busy}>Send a test</Btn></div></>}
-      {info && !info.ready && <p className="warnline"><WarningCircle />The app is online, but nothing wakes it at the right time yet. See “Reminders on your phone” in the README.</p>}
+        {mode === 'signin' ? <p className="small muted foot">Messages can come up to half an hour late.</p> : <div className="row"><Btn onClick={test} disabled={busy}>Send a test</Btn></div>}</>}
       {err && <p className="warnline" role="alert"><WarningCircle />{err}</p>}
     </>}
-    {mode === 'local' && !why && <p className="small muted foot">On this computer, reminders come while the app is running. On your phone they work once you have put the app online.</p>}
+    {mode === 'local' && !why && <p className="small muted foot">On this computer, reminders come while the app is running. On your phone, turn them on in the online app.</p>}
   </Card>
 }
 function Time({ k, value, onSet }: { k: Slot; value?: string; onSet: (v: string | undefined) => void }) {

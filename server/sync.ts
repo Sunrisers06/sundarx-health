@@ -1,17 +1,13 @@
-import type { Activity, AppData, AppState, Day, Profile, Stream } from '../shared/types.ts'
+import type { Activity, Day, Stream } from '../shared/types.ts'
 import { addDays, localToday, range } from '../shared/dates.ts'
-import { defaultState } from '../shared/defaults.ts'
+import { byYear, meta, sportOf } from '../shared/data.ts'
 import * as garmin from './garmin.ts'
-import type { Store } from './store.ts'
+import type { Store } from '../shared/store.ts'
 import { signature } from '../shared/routematch.ts'
 
 const HISTORY = 400 // days of health data to import
-interface Meta { full: boolean; daysThrough: string | null; lastSync: string | null; profile: Profile }
-const META: Meta = { full: false, daysThrough: null, lastSync: null, profile: {} }
 export interface Progress { step: 'activities' | 'health' | 'runs' | 'done'; done: number; total: number; lastSync: string | null }
 
-const meta = async (s: Store) => ({ ...META, ...(await s.get<Meta>('meta')) })
-async function byYear<T>(s: Store, prefix: string) { return (await Promise.all((await s.list(prefix)).map(k => s.get<T[]>(k)))).flatMap(x => x ?? []) }
 async function merge<T>(s: Store, prefix: string, items: T[], id: (x: T) => string | number, year: (x: T) => string) {
   const groups = Map.groupBy(items, year)
   for (const [y, xs] of groups) {
@@ -23,15 +19,9 @@ async function merge<T>(s: Store, prefix: string, items: T[], id: (x: T) => stri
 const saveActs = (s: Store, xs: Activity[]) => merge(s, 'acts_', xs, a => a.id, a => a.start.slice(0, 4))
 const saveDays = (s: Store, xs: Day[]) => merge(s, 'days_', xs, x => x.d, x => x.d.slice(0, 4))
 
-export async function load(s: Store): Promise<AppData> {
-  const [m, acts, days] = await Promise.all([meta(s), byYear<Activity>(s, 'acts_'), byYear<Day>(s, 'days_')])
-  // The sport is worked out again, so activities saved by an older version get the newer names.
-  return { activities: acts.map(a => ({ ...a, sport: garmin.sportOf(a.typeKey) })).sort((a, b) => b.start.localeCompare(a.start)), days: days.sort((a, b) => a.d.localeCompare(b.d)), profile: m.profile, lastSync: m.lastSync }
-}
-
-/** Works for a few seconds, saves, and reports. The page calls again until it is done, so it also suits servers that sleep between requests. */
-async function step(s: Store, today: string, now: boolean): Promise<Progress> {
-  const m = await meta(s), until = Date.now() + 8000, fresh = now ? 5_000 : 60_000 // ms that counts as up to date; short when you press the button
+/** Works for a few seconds, saves, and reports. The page calls again until it is done, so a page can show how far it is. */
+async function step(s: Store, today: string, fresh: number): Promise<Progress> {
+  const m = await meta(s), until = Date.now() + 8000
   if (!m.lastSync || !m.full || Date.now() - Date.parse(m.lastSync) > fresh) {
     const known = new Set((await byYear<Activity>(s, 'acts_')).map(a => a.id))
     for (let start = 0; ; start += 100) {
@@ -80,7 +70,7 @@ async function readRun(s: Store, a: Activity) {
 }
 /** Marks the route of runs read by an older version, from the outline already stored. Asks Garmin for nothing. True when none is left. */
 async function fillSigs(s: Store, until: number) {
-  const todo = (await byYear<Activity>(s, 'acts_')).filter(a => garmin.sportOf(a.typeKey) === 'run' && a.hist !== undefined && a.sig === undefined)
+  const todo = (await byYear<Activity>(s, 'acts_')).filter(a => sportOf(a.typeKey) === 'run' && a.hist !== undefined && a.sig === undefined)
   const got: Activity[] = []
   for (let i = 0; i < todo.length && Date.now() < until; i += 20) got.push(...await Promise.all(todo.slice(i, i + 20).map(async a => ({ ...a, sig: signature((await s.get<Stream>(`stream_${a.id}`))?.shape) }))))
   if (got.length) await saveActs(s, got)
@@ -90,9 +80,11 @@ async function fillSigs(s: Store, until: number) {
 let running: Promise<unknown> = Promise.resolve()
 /** One Garmin job at a time. */
 const queue = <T>(job: () => Promise<T>): Promise<T> => { const p = running.then(job, job); running = p.catch(() => {}); return p }
-/** Runs once after the server starts on your own computer, in short steps so a sync can go in between. Online, the sync itself does it. */
+/** Runs once after the server starts on your own computer, in short steps so a sync can go in between. */
 export async function catchUp(s: Store) { while (!(await queue(() => fillSigs(s, Date.now() + 1500)))); }
-export const sync = (s: Store, now = false) => queue(() => step(s, localToday(), now))
+/** `fresh`: how old the last look may be, in ms, to still count as up to date. `today` is given because the GitHub job runs in another time zone. */
+export const syncOn = (s: Store, today: string, fresh: number) => queue(() => step(s, today, fresh))
+export const sync = (s: Store, now = false) => syncOn(s, localToday(), now ? 5_000 : 60_000)
 export async function stream(s: Store, id: number, shape = false): Promise<Stream | null> {
   const have = await s.get<Stream>(`stream_${id}`)
   // Files read before routes were kept are read once more, only when a picture needs the route.
@@ -100,16 +92,4 @@ export async function stream(s: Store, id: number, shape = false): Promise<Strea
   const a = (await byYear<Activity>(s, 'acts_')).find(x => x.id === id)
   if (!a) return have
   return queue(() => readRun(s, a)).catch(e => { if (have) return have; throw e })
-}
-
-export async function readState(s: Store): Promise<AppState> {
-  const d = defaultState(), x = await s.get<AppState>('state')
-  return x ? { ...d, ...x, settings: { ...d.settings, ...x.settings }, plan: { ...d.plan, ...x.plan } } : d
-}
-export async function writeState(s: Store, next: AppState) {
-  const now = await readState(s)
-  if (next.rev !== now.rev) return null
-  const saved = { ...next, rev: now.rev + 1 }
-  await s.put('state', saved)
-  return saved
 }
