@@ -1,8 +1,8 @@
 import type { AppData, AppState, Stream } from '../shared/types.ts'
 import { cloud } from './cloud.ts'
-/** local and sample come from the server on your computer; signin and locked are the page on GitHub, after and before its setup. */
-export interface Config { mode: 'local' | 'sample' | 'signin' | 'locked' }
-export interface SyncStep { step: 'activities' | 'health' | 'runs' | 'done'; done: number; total: number; lastSync: string | null }
+/** local and sample come from the server on your computer; online is the page on GitHub. */
+export interface Config { mode: 'local' | 'sample' | 'online' }
+export interface SyncStep { step: 'activities' | 'health' | 'runs' | 'done'; done: number; total: number; lastSync: string | null; note?: string | null }
 export interface PushInfo { key: string; devices: number }
 export interface Api {
   data: () => Promise<{ data: AppData; state: AppState }>
@@ -38,18 +38,11 @@ const own: Api = {
   save: s => call('/state', { method: 'PUT', body: JSON.stringify(s) }),
 }
 
-/* Set by the GitHub workflow when it builds the page. Neither is a secret: the storage rules decide who reads what. */
-const { VITE_ONLINE: ONLINE, VITE_FIREBASE_PROJECT_ID: projectId, VITE_FIREBASE_API_KEY: apiKey } = import.meta.env as Record<string, string | undefined>
-let getToken: () => Promise<string | null> = async () => null
-export const api: Api = ONLINE ? cloud(projectId ?? '', () => getToken()) : own
-export const config = async (): Promise<Config> => (ONLINE ? { mode: projectId && apiKey ? 'signin' : 'locked' } : call('/config'))
-
-/** Loads Google sign-in only on the published page. */
-export async function signIn(onUser: (email: string | null) => void) {
-  const [{ initializeApp }, auth] = await Promise.all([import('firebase/app'), import('firebase/auth')])
-  const a = auth.getAuth(initializeApp({ projectId, apiKey, authDomain: `${projectId}.firebaseapp.com` }))
-  getToken = async () => (a.currentUser ? a.currentUser.getIdToken() : null)
-  auth.onAuthStateChanged(a, u => onUser(u?.email ?? null))
-  const google = new auth.GoogleAuthProvider(); google.setCustomParameters({ prompt: 'select_account' })
-  return { open: () => auth.signInWithPopup(a, google), close: () => auth.signOut(a) }
-}
+/* The GitHub workflow sets this when it builds the page. It is only a name: without your key nobody can open that repository. */
+const { VITE_DATA_REPO } = import.meta.env as Record<string, string | undefined>
+export const DATA_REPO = VITE_DATA_REPO ?? ''
+const online = DATA_REPO ? cloud(DATA_REPO) : null
+export const api: Api = online?.api ?? own
+/** The login of the published page. On your computer there is none. */
+export const door = online?.door ?? null
+export const config = async (): Promise<Config> => (online ? { mode: 'online' } : call('/config'))

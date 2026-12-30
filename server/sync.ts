@@ -78,8 +78,8 @@ async function fillSigs(s: Store, until: number) {
 }
 
 let running: Promise<unknown> = Promise.resolve()
-/** One Garmin job at a time. */
-const queue = <T>(job: () => Promise<T>): Promise<T> => { const p = running.then(job, job); running = p.catch(() => {}); return p }
+/** One job at a time. */
+export const queue = <T>(job: () => Promise<T>): Promise<T> => { const p = running.then(job, job); running = p.catch(() => {}); return p }
 /** Runs once after the server starts on your own computer, in short steps so a sync can go in between. */
 export async function catchUp(s: Store) { while (!(await queue(() => fillSigs(s, Date.now() + 1500)))); }
 /** `fresh`: how old the last look may be, in ms, to still count as up to date. `today` is given because the GitHub job runs in another time zone. */

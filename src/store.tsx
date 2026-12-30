@@ -67,10 +67,13 @@ export function Provider({ mode, signOut, children, loading }: { mode: Config['m
       for (let i = 0; ; i++) {
         const p = await api.sync(asked && i === 0)
         setSyncing(p)
-        if (mode === 'signin' && !asked) break // the page has just read everything there is
-        if (p.step === 'done' || i % 3 === 0) {
-          const d = (await api.data()).data; setData(d)
-          if (asked && p.step === 'done') { const n = d.activities.filter(a => !known.has(a.id)).length; notify({ text: n ? `${n} new ${n === 1 ? 'activity' : 'activities'} added` : mode === 'signin' ? 'Nothing new yet. Garmin is read about every 15 minutes, after your watch has synced' : 'Up to date. New data appears after your watch syncs with Garmin Connect' }) }
+        if (mode === 'online' && p.step === 'done' && i === 0 && !asked) break // just read, and nothing newer since
+        if (p.step === 'done' || (mode !== 'online' && i % 3 === 0)) {
+          await saving.current
+          const r = await api.data(), d = r.data; setData(d)
+          if (r.state.rev > rev.current) { rev.current = r.state.rev; latest.current = r.state; setState(r.state); setHistory([]) } // changed on another device
+          if (asked && p.note) notify({ text: p.note, bad: true })
+          else if (asked && p.step === 'done') { const n = d.activities.filter(a => !known.has(a.id)).length; notify({ text: n ? `${n} new ${n === 1 ? 'activity' : 'activities'} added` : 'Up to date. New data appears after your watch syncs with Garmin Connect' }) }
         }
         if (p.step === 'done' || i > 400) break
       }
@@ -81,7 +84,7 @@ export function Provider({ mode, signOut, children, loading }: { mode: Config['m
 
   const start = useCallback(() => {
     setError(null)
-    load().then(d => { if (d) void run(false) }) // on your computer this asks Garmin, at most once a minute; online it only checks how the last GitHub update went
+    load().then(d => { if (d) void run(false) }) // asks Garmin, at most once a minute on your computer and once in ten minutes online
       .catch(e => setError((e as Error).message))
   }, [load, run])
   useEffect(start, [start])

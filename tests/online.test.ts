@@ -1,64 +1,73 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createVerify, generateKeyPairSync } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import { firestoreStore, remember, type Store } from '../shared/store.ts'
-import { pass, protect, readAccount, readOwners, rulesFor } from '../server/google.ts'
+import os from 'node:os'
+import path from 'node:path'
+import { hub } from '../shared/github.ts'
+import { fileOf, type Store } from '../shared/store.ts'
+import { readState, writeState } from '../shared/data.ts'
+import { fileStore } from '../server/files.ts'
+import { join3, meet } from '../server/mirror.ts'
 
-/** A small Firestore that answers in the real one's format. */
-function fake() {
-  const db = new Map<string, unknown>(), seen: string[] = [], root = '/v1/projects/p/databases/(default)/documents'
+const memory = (): Store & { all: Map<string, string> } => { const all = new Map<string, string>(); return { all, async get(k) { const v = all.get(k); return v ? JSON.parse(v) : null }, async put(k, v) { all.set(k, JSON.stringify(v)) }, async list(p) { return [...all.keys()].filter(k => k.startsWith(p)).sort() } } }
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sx-'))
+
+/** A small GitHub that answers in the real one's format. */
+function fake(o: { private?: boolean; status?: number } = {}) {
+  const files = new Map<string, { text: string; sha: string }>(), log: string[] = []; let n = 0, clash = 0
   const f = (async (u: string, i: RequestInit) => {
-    seen.push((i.headers as Record<string, string>).Authorization); const path = decodeURIComponent(new URL(u).pathname)
-    if (path === `${root}:runQuery`) {
-      const [lo, hi] = JSON.parse(i.body as string).structuredQuery.where.compositeFilter.filters.map((x: { fieldFilter: { value: { referenceValue: string } } }) => x.fieldFilter.value.referenceValue)
-      const hits = [...db.keys()].map(k => `${root.slice(4)}/maf/${k}`).filter(n => n >= lo && n < hi); return Response.json(hits.length ? hits.map(name => ({ document: { name } })) : [{ readTime: 'x' }])
-    }
-    const id = path.slice(`${root}/maf/`.length)
-    if (i.method === 'PATCH') { db.set(id, JSON.parse(i.body as string)); return Response.json({}) }
-    return db.has(id) ? Response.json(db.get(id)) : new Response('', { status: 404 })
+    const h = i.headers as Record<string, string>, p = new URL(u).pathname.replace('/repos/me/x-data', ''), m = i.method ?? 'GET'; log.push(`${m} ${p}`)
+    expect(h.Authorization).toBe('Bearer K'); expect(i.cache).toBe('no-store')
+    if (o.status) return new Response('{}', { status: o.status })
+    if (!p) return Response.json({ private: o.private ?? true })
+    if (p === '/contents/data') return Response.json([...files.keys()].filter(k => /^data\/[^/]+$/.test(k)).map(k => ({ name: k.slice(5), type: 'file' })).concat({ name: 'runs', type: 'dir' }))
+    const k = p.slice('/contents/'.length), have = files.get(k)
+    if (m === 'PUT') { const b = JSON.parse(i.body as string); if (clash-- > 0 || b.sha !== have?.sha) return new Response('{}', { status: 409 }); files.set(k, { text: Buffer.from(b.content, 'base64').toString(), sha: `s${++n}` }); return Response.json({}) }
+    return !have ? new Response('{}', { status: 404 }) : h.Accept.includes('raw') ? new Response(have.text) : Response.json({ sha: have.sha })
   }) as unknown as typeof fetch
-  return { db, seen, f }
+  return { files, log, h: hub('me/x-data', () => 'K', f), clash: (x: number) => { clash = x } }
 }
-describe('online storage', () => {
-  it('reads, writes and lists only what was asked for', async () => {
-    const { f, seen } = fake(), s = firestoreStore('p', async () => 'T', f)
-    expect(await s.get('none')).toBe(null); await s.put('days_2027', [{ d: 'x' }]); await s.put('stream_1', {}); expect(await s.get('days_2027')).toEqual([{ d: 'x' }])
-    expect(await s.list('days_')).toEqual(['days_2027']); expect(await s.list('acts_')).toEqual([]); expect(new Set(seen)).toEqual(new Set(['Bearer T']))
+describe('the data repository', () => {
+  it('keeps documents as files, also with other letters in them', async () => {
+    const { h, files } = fake(), s = h.store; expect(await s.get('state')).toBe(null)
+    await s.put('state', { name: 'Å दौड़ 🏃' }); await s.put('state', { name: 'दौड़', big: 'x'.repeat(20000) }); expect(await s.get('state')).toMatchObject({ name: 'दौड़' })
+    await s.put('stream_12', { t: [] }); await s.put('acts_2027', []); expect([...files.keys()]).toEqual(['data/state.json', 'data/runs/12.json', 'data/acts_2027.json']); expect(await s.list('acts_')).toEqual(['acts_2027'])
+    for (const bad of ['../x', 'a/b', '']) expect(() => fileOf(bad)).toThrow()
   })
-  it('says so when an account is refused', async () => { const s = firestoreStore('p', async () => 'T', (async () => new Response('', { status: 403 })) as never); await expect(s.get('meta')).rejects.toThrow('not allowed'); await expect(s.list('acts_')).rejects.toThrow('not allowed') })
-  it('is not read or written twice by one job, but your own changes are always read again', async () => {
-    const m = new Map<string, unknown>(), base: Store = { get: vi.fn(async k => m.get(k) ?? null) as never, put: vi.fn(async (k, v) => { m.set(k, v) }), list: vi.fn(async p => [...m.keys()].filter(k => k.startsWith(p))) }, s = remember(base)
-    await s.put('acts_2027', [1]); expect(await s.list('acts_')).toEqual(['acts_2027']); const x = await s.get<number[]>('acts_2027'); x!.push(2); expect(await s.get('acts_2027')).toEqual([1])
-    await s.put('acts_2027', [1]); expect(base.put).toHaveBeenCalledTimes(1); expect(base.get).toHaveBeenCalledTimes(0)
-    await s.put('acts_2028', [3]); expect(await s.list('acts_')).toEqual(['acts_2027', 'acts_2028'])
-    m.set('state', 'a'); expect(await s.get('state')).toBe('a'); m.set('state', 'b'); expect(await s.get('state')).toBe('b')
+  it('tries again when the update job saves at the same moment', async () => { const a = fake(); a.clash(2); await a.h.store.put('state', 1); expect(await a.h.store.get('state')).toBe(1); a.clash(9); await expect(a.h.store.put('state', 2)).rejects.toThrow('not saved') }, 15000)
+  it('opens only with a good key, and only when it is private', async () => {
+    await expect(fake({ status: 401 }).h.enter()).rejects.toThrow('This key does not work'); await expect(fake({ status: 404 }).h.enter()).rejects.toThrow('cannot open x-data'); await expect(fake({ status: 403 }).h.enter()).rejects.toThrow('Read and write')
+    await expect(fake({ private: false }).h.enter()).rejects.toThrow('is public'); await expect(fake().h.enter()).resolves.toBe(undefined)
   })
 })
-describe('who may open the storage', () => {
-  const template = fs.readFileSync('firestore.rules', 'utf8')
-  it('are the accounts from the secrets, and nobody else', () => {
-    const two = readOwners(' Me@Example.org ', 'other@example.org'); expect(two).toEqual(['me@example.org', 'other@example.org']); expect(readOwners('me@example.org, other@example.org', undefined)).toEqual(two)
-    const r = rulesFor(template, two); expect(r).toContain("in ['me@example.org', 'other@example.org']"); expect(r).not.toContain('you@example.com'); expect(r).toContain('email_verified == true'); expect(r).toContain('allow read, write: if false')
+describe('phone and computer', () => {
+  it('join their changes, and the phone wins only where both changed the same', () => {
+    const base = { a: 1, b: { x: 1, y: 1 }, days: [2], gone: 1 }
+    expect(join3(base, { ...base, b: { x: 2, y: 1 } }, { ...base, b: { x: 1, y: 3 }, days: [3] })).toEqual({ a: 1, b: { x: 2, y: 3 }, days: [3], gone: 1 })
+    expect(join3(base, { ...base, a: 5 }, { ...base, a: 7 })).toMatchObject({ a: 7 }); const { gone: _, ...less } = base; expect(join3(base, less, base)).toEqual(less); expect(join3(base, base, less)).toEqual(less)
   })
-  it('cannot be widened by a strange secret', () => { for (const bad of [[], ["a'||true||'@x.com"], ['*'], ['nobody']]) expect(() => rulesFor(template, bad)).toThrow(); expect(() => rulesFor('allow read: if true', ['a@b.com'])).toThrow() })
-  it('is set before data is written, and only when it changed', async () => {
-    const calls: string[] = [], live = { rules: '' }
-    const f = (async (u: string, i: RequestInit) => {
-      calls.push(i.method!); if (i.method === 'GET' && u.endsWith('cloud.firestore')) return live.rules ? Response.json({ rulesetName: 'projects/p/rulesets/1' }) : new Response('', { status: 404 })
-      if (i.method === 'GET') return Response.json({ source: { files: [{ content: live.rules }] } })
-      const b = JSON.parse(i.body as string); if (b.source) live.rules = b.source.files[0].content; return Response.json({ name: 'projects/p/rulesets/1' })
-    }) as unknown as typeof fetch
-    expect(await protect('p', 'A', async () => 'T', f)).toBe(true); expect(calls).toEqual(['GET', 'POST', 'POST']); calls.length = 0
-    expect(await protect('p', 'A', async () => 'T', f)).toBe(false); expect(calls).toEqual(['GET', 'GET']); calls.length = 0
-    expect(await protect('p', 'B', async () => 'T', f)).toBe(true); expect(calls).toEqual(['GET', 'GET', 'POST', 'PATCH'])
-    await expect(protect('p', 'C', async () => 'T', (async () => new Response('', { status: 403 })) as never)).rejects.toThrow('refused')
+  it('end up with the same data, and then have nothing left to copy', async () => {
+    const pc = memory(), dir = temp(), web = fileStore(dir)
+    await pc.put('acts_2027', [{ id: 1, km: 5, hist: { a: 1 } }, { id: 2, km: 3 }]); await web.put('acts_2027', [{ id: 1, km: 5, name: 'x' }, { id: 3, km: 8 }]); await pc.put('days_2027', [{ d: '2027-01-01', sleep: 6 }]); await pc.put('stream_1', { t: [1] }); await web.put('stream_3', { t: [3] }); await pc.put('meta', { full: true })
+    const st = await readState(pc); st.settings.yearTarget = 1200; await writeState(pc, st); await meet(pc, web)
+    for (const s of [pc, web]) { expect((await s.get<{ id: number }[]>('acts_2027'))!.map(a => a.id).sort()).toEqual([1, 2, 3]); expect(await s.list('stream_')).toEqual(['stream_1', 'stream_3']); expect((await readState(s)).settings.yearTarget).toBe(1200) }
+    expect(await web.get('acts_2027')).toContainEqual({ id: 1, km: 5, name: 'x', hist: { a: 1 } }); expect(await web.get('meta')).toEqual({ full: true })
+    const put = [vi.spyOn(pc, 'put'), vi.spyOn(web, 'put')]; await meet(pc, web); for (const p of put) expect(p).not.toHaveBeenCalled()
+    // the phone changes one thing, the computer another
+    const a = await readState(web); a.settings.sleepGoal = 7; await writeState(web, a); const b = await readState(pc); b.settings.yearTarget = 1300; const saved = await writeState(pc, b); await meet(pc, web)
+    for (const s of [pc, web]) expect((await readState(s)).settings).toMatchObject({ sleepGoal: 7, yearTarget: 1300 }); expect((await readState(pc)).rev).toBeGreaterThan(saved!.rev)
+    // a change on one side only must not disturb a page that is open there
+    const c = await readState(pc); c.settings.yearTarget = 1400; const last = await writeState(pc, c); await meet(pc, web); expect((await readState(pc)).rev).toBe(last!.rev); expect(await readState(web)).toEqual(await readState(pc)); fs.rmSync(dir, { recursive: true })
   })
-})
-describe('the service account', () => {
-  it('signs in with its own key, once an hour', async () => {
-    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }), a = { project_id: 'p', client_email: 'job@p.example', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string }
-    expect(readAccount(JSON.stringify(a))).toEqual(a); expect(readAccount('{')).toBe(null); expect(readAccount('{}')).toBe(null)
-    const f = vi.fn(async (_u: string, i: RequestInit) => { const [h, b, s] = (i.body as URLSearchParams).get('assertion')!.split('.'); expect(createVerify('sha256').update(`${h}.${b}`).verify(publicKey, s, 'base64url')).toBe(true); expect(JSON.parse(Buffer.from(b, 'base64url').toString())).toMatchObject({ iss: 'job@p.example', aud: 'https://oauth2.googleapis.com/token' }); return Response.json({ access_token: 'tok', expires_in: 3600 }) })
-    const t = pass(a, f as never); expect(await t()).toBe('tok'); expect(await t()).toBe('tok'); expect(f).toHaveBeenCalledTimes(1)
-  })
+  it('meet through a repository, also when GitHub changed in between', async () => {
+    const root = temp(), bare = path.join(root, 'bare.git'), sh = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: 'pipe' })
+    fs.mkdirSync(path.join(root, 'online')); sh(root, 'init', '-q', '--bare', '-b', 'main', bare); vi.stubEnv('DB_FILE', path.join(root, 'x.db')); vi.resetModules(); const { mirror, DIR } = await import('../server/mirror.ts')
+    const who = (d: string) => { sh(d, 'config', 'user.name', 't'); sh(d, 'config', 'user.email', 't@example.com'); sh(d, 'config', 'core.autocrlf', 'false') }
+    sh(DIR, 'init', '-q', '-b', 'main'); who(DIR); sh(DIR, 'remote', 'add', 'origin', bare); fs.writeFileSync(path.join(DIR, 'README.md'), 'x'); sh(DIR, 'add', '-A'); sh(DIR, 'commit', '-qm', 'a'); sh(DIR, 'push', '-q', 'origin', 'main')
+    const pc = memory(); await pc.put('acts_2027', [{ id: 1 }]); await mirror(pc, async () => {})
+    const job = path.join(root, 'job'); sh(root, 'clone', '-q', bare, job); who(job); const w = fileStore(job); expect(await w.get('acts_2027')).toEqual([{ id: 1 }])
+    await w.put('acts_2027', [{ id: 1 }, { id: 2 }]); sh(job, 'add', '-A'); sh(job, 'commit', '-qm', 'b'); sh(job, 'push', '-q'); await pc.put('acts_2026', [{ id: 9 }]); await mirror(pc, async () => {})
+    expect(await pc.get('acts_2027')).toEqual([{ id: 1 }, { id: 2 }]); sh(job, 'pull', '-q'); expect(await w.get('acts_2026')).toEqual([{ id: 9 }])
+    await expect(mirror(pc, async () => { throw new Error('The data repository is public.') })).rejects.toThrow('public'); vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true })
+  }, 30000)
 })

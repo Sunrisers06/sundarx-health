@@ -12,6 +12,7 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "update": "tsx server/job.ts",
+    "online": "tsx server/online.ts",
     "check": "tsc --noEmit"
   },
   "dependencies": {
@@ -22,7 +23,6 @@
     "esbuild": "^0.28.2",
     "express": "^5.3.0",
     "fflate": "^0.8.4",
-    "firebase": "^13.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.18",

@@ -7,7 +7,8 @@ import { load, readState, writeState } from '../shared/data.ts'
 import { addDevice, dropDevice } from '../shared/devices.ts'
 import { localStore } from './store.ts'
 import { info, remind, test, validDevice } from './push.ts'
-import { catchUp, stream, sync } from './sync.ts'
+import { linked, mirror } from './mirror.ts'
+import { catchUp, queue, stream, sync } from './sync.ts'
 import type { AppState } from '../shared/types.ts'
 
 // Started twice: point to the copy that already runs.
@@ -23,9 +24,17 @@ app.use((_q, res, next) => {
 app.use('/api', (_q, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 app.use(express.json({ limit: '2mb' }))
 
+/** Meets the copy on GitHub. A failure there never stops the app on this computer. */
+const meetOnline = async () => queue(async () => mirror(await localStore())).then(() => null, e => { const why = /^(The data|Could not check)/.test(e.message) ? e.message as string : 'Your data on GitHub could not be reached. It is tried again at the next sync.'; console.error(why); return why })
+let soon: NodeJS.Timeout | undefined
+const meetSoon = () => { if (mode !== 'local' || !linked()) return; clearTimeout(soon); soon = setTimeout(() => void meetOnline(), 15_000) }
+
 app.get('/api/config', (_q, res) => { res.json({ mode }) })
 app.get('/api/data', guard, async (_q, res) => { const s = await localStore(); res.json({ data: await load(s), state: await readState(s) }) })
-app.post('/api/sync', guard, async (q, res) => { res.json(await sync(await localStore(), q.query.now === '1')) })
+app.post('/api/sync', guard, async (q, res) => {
+  const p = await sync(await localStore(), q.query.now === '1')
+  res.json(p.step === 'done' && linked() ? { ...p, note: await meetOnline() } : p)
+})
 app.get('/api/stream/:id', guard, async (q, res) => {
   const id = Number(q.params.id)
   const s = Number.isSafeInteger(id) ? await stream(await localStore(), id, q.query.shape === '1') : null
@@ -35,7 +44,8 @@ app.put('/api/state', guard, async (q, res) => {
   const b = q.body as AppState
   if (!q.is('application/json') || typeof b?.rev !== 'number' || !b.settings || !b.plan) return void res.status(400).json({ error: 'That change could not be read.' })
   const saved = await writeState(await localStore(), b)
-  if (saved) res.json(saved); else res.status(409).json({ error: 'Changed in another window. The latest version is loaded now.' })
+  if (saved) { meetSoon(); res.json(saved) }
+  else res.status(409).json({ error: 'Changed in another window. The latest version is loaded now.' })
 })
 app.get('/api/push', guard, async (_q, res) => { res.json(await info(await localStore())) })
 const json = (q: Request, res: Response, next: NextFunction) => { if (q.is('application/json')) next(); else res.status(400).json({ error: 'That request could not be read.' }) }

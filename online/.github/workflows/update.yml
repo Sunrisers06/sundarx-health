@@ -1,0 +1,34 @@
+# Lives in the private data repository. It reads Garmin with the code of the public one.
+name: Update from Garmin
+on:
+  schedule: [{ cron: '7 * * * *' }]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: update, cancel-in-progress: false }
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Stop if this repository is public
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { repository: CODE_REPO, path: app, persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci --omit=dev
+        working-directory: app
+      - run: npm run update
+        working-directory: app
+        env: { DATA_REPO_DIR: '${{ github.workspace }}', GARMIN_PERSONAL_API_KEY: '${{ secrets.GARMIN_PERSONAL_API_KEY }}' }
+      - name: Save what is new
+        run: |
+          git config user.name "SundarX Health"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data
+          # Only the time of the last look changed: nothing worth keeping.
+          test -n "$(git diff --cached --name-only | grep -vE '^data/(meta|healthAt)\.json$' || true)" || exit 0
+          git commit -qm "New from Garmin"
+          for i in 1 2 3; do git pull -q --rebase --autostash && git push -q && exit 0; sleep 3; done; exit 1

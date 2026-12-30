@@ -14,12 +14,9 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      # Only the project's name is taken from the key file. The key itself never reaches the page.
-      - name: Read the project name
-        env: { ACCOUNT: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
-        run: node -e "let p='';try{p=JSON.parse(process.env.ACCOUNT).project_id||''}catch{}console.log('VITE_FIREBASE_PROJECT_ID='+(/^[a-z0-9-]*$/.test(p)?p:''))" >> "$GITHUB_ENV"
+      # Your data lives in a second, private repository with the same name and "-data" behind it.
       - run: npx vite build
-        env: { VITE_ONLINE: '1', VITE_FIREBASE_API_KEY: '${{ secrets.FIREBASE_API_KEY }}' }
+        env: { VITE_DATA_REPO: '${{ github.repository }}-data' }
       - uses: actions/upload-pages-artifact@v4
         with: { path: dist/web }
   deploy:

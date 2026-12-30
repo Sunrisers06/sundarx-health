@@ -34,6 +34,7 @@ The logo is `public/sundarx-health.svg` and the icon is `public/icon.svg`.
 | `npm run dev` | Start the app |
 | `npm test` | Test the plan, rewards, reminders and storage rules |
 | `npm run check` | Check types |
+| `npm run online` | Connect this computer to the private data repository |
 | `npm run build`, then `npm start` | Build and run the production version |
 
 ## Where it runs
@@ -42,59 +43,46 @@ The logo is `public/sundarx-health.svg` and the icon is `public/icon.svg`.
 |---|---|---|
 | Your computer, `LOCAL_OPEN=1` and a key | Only that computer | Your data, stored in `data` |
 | Your computer, without a key | Only that computer | Made-up data |
-| GitHub Pages | Anyone sees the login page, only your accounts get past it | Your data, from the private storage |
+| GitHub Pages | Anyone sees the login page, only your key opens it | Your data, from a private repository |
 
 ## Publish it on GitHub
 
-GitHub Pages can only show files, and it cannot keep them private. So three parts work together:
+Two repositories work together:
 
-- **GitHub Pages** shows the app. Before sign-in it shows only the login page.
-- **A GitHub job** (`.github/workflows/update.yml`) reads Garmin about every 15 minutes with the key from your GitHub secrets.
-- **Firebase** (free plan) signs you in with Google and keeps your data. Its rules let in only the accounts in your secrets. The job sets those rules itself, before it writes any data.
+- **This one** has the code and shows the app on GitHub Pages. Before login there is only the login page.
+- **A private one**, with the same name and `-data` behind it, has your data. A job there reads Garmin once an hour, and each time you open the app or press the sync button.
+
+Your computer keeps its own copy. It meets the private repository at every sync and after every change, so the plan, shoes and rewards are the same on the phone and on the computer.
 
 ### Set it up once
 
 1. **Garmin's terms:** check on the page where you made the key that you may use it in an online service.
-2. **GitHub:** Settings > Pages > Source: **GitHub Actions**.
-3. **Firebase:** on console.firebase.google.com create a project. Google Analytics is not needed.
-   - Build > Authentication > Sign-in method: turn on **Google**, and nothing else.
-   - Authentication > Settings > Authorized domains: add `YOUR-NAME.github.io`.
-   - Build > Firestore Database: create one in **production mode**, with the name `(default)`.
-   - Project settings > General: add a web app and copy its `apiKey`.
-   - Project settings > Service accounts: **Generate new private key**. It downloads a file.
-4. **GitHub:** Settings > Secrets and variables > Actions > New repository secret, for each of these:
-
-| Secret | Value |
-|---|---|
-| `OWNER_EMAIL` | Your Google account |
-| `OWNER_EMAIL_2` | Your second Google account, optional |
-| `FIREBASE_API_KEY` | The `apiKey` of the web app |
-| `FIREBASE_SERVICE_ACCOUNT` | Everything inside the downloaded file |
-| `GARMIN_PERSONAL_API_KEY` | Your Garmin key |
-
-5. **Delete the downloaded file.** It opens your whole Firebase project.
-6. **GitHub > Actions:** run "Publish the page", then "Update from Garmin". The first update can take more than half an hour.
-7. **Test it:** both accounts get in, and a third one does not.
+2. **This repository:** Settings > Pages > Source: **GitHub Actions**.
+3. **Make the second repository** on GitHub: the same name with `-data` behind it, **Private**, without a README.
+4. **On your computer:** `npm run online`. It puts the job and your data there. It refuses a public repository.
+5. **In the second repository:** Settings > Secrets and variables > Actions > New repository secret, with the name `GARMIN_PERSONAL_API_KEY` and your Garmin key.
+6. **Make your login key:** press "Make a key on GitHub" on the login page. Choose **Only select repositories** and only the `-data` one. Permissions: Contents and Actions, both **Read and write**. Copy the key.
+7. **Log in** with it, once on each device. Let your password manager keep it.
 
 ### Good to know
 
-- The sync button in the online app shows what the last job brought. It cannot call Garmin itself, because then the key would be in the page. GitHub sometimes starts the job late.
-- GitHub turns off timed jobs after 60 days without changes in a public repository, and sends an email first. Turn it on again under Actions.
-- The job's log is public. It never prints your data.
-- The online copy has its own storage. Plan changes, shoes and rewards from your computer do not move over.
+- Anyone with your login key can read your data. If a phone gets lost, delete the key on GitHub: Settings > Developer settings > Fine-grained tokens.
+- The key works for a year at most. Then make a new one.
+- A sync online takes about a minute, because GitHub has to start the job.
+- GitHub gives private repositories 2,000 free minutes a month. The hourly job uses about 750, and each sync about one more.
 
 ## Reminders on your phone
 
 Turn them on in Settings > Reminders, on each device that should get them. A morning message has today's run, an evening one asks you to wear your watch, and Sunday evening says your review is ready.
 
 - **On your computer** they work while the app is running.
-- **On your phone** they come from the GitHub job, so up to half an hour late. On an iPhone, first use Share > Add to Home Screen and open the app from there.
+- **On your phone** they come from the GitHub job, so up to an hour late. On an iPhone, first use Share > Add to Home Screen and open the app from there.
 
 The messages are encrypted on the way through Google, Apple, Mozilla or Microsoft, but they do show on your lock screen. The calendar file in Plan > Adjust can remind you too. Google Calendar may replace its alarm with your own default.
 
 ## When the Garmin key expires
 
-Make a new key on Garmin's site, replace it in `.env` and in your GitHub secrets, and restart the app. Set the new expiry date in Settings to get a reminder two weeks before.
+Make a new key on Garmin's site, replace it in `.env` and in the secrets of the private repository, and restart the app. Set the new expiry date in Settings to get a reminder two weeks before.
 
 ## How the numbers work
 
