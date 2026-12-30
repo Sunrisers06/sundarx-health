@@ -4,8 +4,8 @@
 .login-card h1 { line-height: 0 } .login-card .wordmark { width: 236px }
 .login-card p { color: var(--ink2); font-size: 16px; max-width: 30ch; text-wrap: balance }
 .login-card { gap: 14px } .login-card a { font-size: 14px; color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; padding: 10px }
-.login-key, .login-field { position: relative; width: 100% } .login-field button { position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--ink2) }
-.login-go { width: 100%; height: 52px; border-radius: 26px; font-size: 16px } .login-key { background: var(--soft); border: 1.5px solid var(--muted); padding: 0 50px 0 22px } .login-key::placeholder { color: var(--muted) }
+.login-key, .login-go { width: 100%; height: 52px; border-radius: 26px; font-size: 16px } .login-key { background: var(--soft); border: 1.5px solid var(--muted); padding: 0 50px 0 22px } .login-key::placeholder { color: var(--muted) }
+.login-field { position: relative; width: 100% } .login-field button { position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--ink2) }
 .login-go { background: var(--coral-btn); color: var(--on-coral); font-weight: 650; text-align: center } .login-go:hover:not(:disabled) { background: var(--coral-btn-h) } .login-go:disabled { opacity: .6 }
 .login-card .login-note { min-height: 21px; font-size: 14px; color: var(--coral-ink); overflow-wrap: anywhere; max-width: 100% }
 @media (prefers-reduced-motion: no-preference) { .login-road { stroke-dasharray: 1; animation: login-road 1.6s ease-out both } @keyframes login-road { from { stroke-dashoffset: 1 } } }
