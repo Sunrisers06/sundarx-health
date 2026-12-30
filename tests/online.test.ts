@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { hub } from '../shared/github.ts'
+import { cleanKey, hub, whyRefused } from '../shared/github.ts'
 import { fileOf, type Store } from '../shared/store.ts'
 import { readState, writeState } from '../shared/data.ts'
 import { fileStore } from '../server/files.ts'
@@ -39,6 +39,11 @@ describe('the data repository', () => {
     await expect(fake({ status: 401 }).h.enter()).rejects.toThrow('This key does not work'); await expect(fake({ status: 404 }).h.enter()).rejects.toThrow('cannot open x-data'); await expect(fake({ status: 403 }).h.enter()).rejects.toThrow('Read and write')
     await expect(fake({ private: false }).h.enter()).rejects.toThrow('is public'); await expect(fake().h.enter()).resolves.toBe(undefined)
   })
+})
+describe('a key copied to the phone', () => {
+  const key = 'github_pat_' + 'A1b2C3d4E5f6G7h8I9j0K1_' + 'x'.repeat(59)
+  it('is found in what was pasted', () => { expect(key.length).toBe(93); for (const s of [key, ` ${key}\n`, `${key.slice(0, 40)}\r\n${key.slice(40)}`, `\u200b${key}\u2060\ufeff`, `My key: "${key}"`, `*${key}*`, `${key} sent from my PC`, `${key.slice(0, 60)}\n${key.slice(60)}\nsent from my PC`]) expect(cleanKey(s)).toBe(key); expect(cleanKey(' abc ')).toBe('abc') })
+  it('says what is wrong with it', () => { expect(whyRefused(key.slice(0, 50))).toContain('50 of 93'); expect(whyRefused('hello')).toContain('not your login key'); expect(whyRefused(key)).toContain('does not accept') })
 })
 describe('phone and computer', () => {
   it('join their changes, and the phone wins only where both changed the same', () => {

@@ -1,7 +1,7 @@
 import type { Stream } from '../shared/types.ts'
 import { load, readState, writeState } from '../shared/data.ts'
 import { addDevice, devices, dropDevice } from '../shared/devices.ts'
-import { hub, HubError } from '../shared/github.ts'
+import { cleanKey, hub, HubError, whyRefused } from '../shared/github.ts'
 import { ApiError, type Api, type SyncStep } from './api.ts'
 
 const FRESH = 10 * 60_000, KEY = 'sundarx-health-key'
@@ -57,7 +57,7 @@ export function cloud(repo: string) {
     door: {
       has: () => !!key,
       /** Keeps the key on this device only after GitHub has accepted it. */
-      open: safe(async (typed: string) => { const old = key; key = typed.trim(); try { await h.enter(); localStorage.setItem(KEY, key) } catch (e) { key = old; throw e } }),
+      open: safe(async (typed: string) => { const old = key; key = cleanKey(typed); try { await h.enter(); localStorage.setItem(KEY, key) } catch (e) { const bad = key; key = old; throw e instanceof HubError && e.status === 401 ? new ApiError(whyRefused(bad), 401) : e } }),
       close: () => { localStorage.removeItem(KEY); location.reload() }, // a fresh page, so nothing of your data stays in memory
     },
   }

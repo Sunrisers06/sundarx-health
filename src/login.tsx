@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Eye, EyeSlash } from '@phosphor-icons/react'
 import { DATA_REPO, door } from './api.ts'
 
 const [owner, name] = DATA_REPO.split('/')
@@ -6,7 +7,7 @@ const make = `https://github.com/settings/personal-access-tokens/new?${new URLSe
 
 /** The only page anyone sees before logging in. It holds no data, not even made-up numbers. */
 export function Login({ why, onOpen }: { why?: string | null; onOpen: () => void }) {
-  const [key, setKey] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(why ?? null)
+  const [key, setKey] = useState(''), [busy, setBusy] = useState(false), [seen, setSeen] = useState(false), [err, setErr] = useState(why ?? null)
   const go = (e: FormEvent) => {
     e.preventDefault(); if (!key.trim()) return setErr('Paste your key first.')
     setBusy(true); setErr(null); door!.open(key).then(onOpen, x => { setErr((x as Error).message); setBusy(false) })
@@ -27,7 +28,8 @@ export function Login({ why, onOpen }: { why?: string | null; onOpen: () => void
       <p>This app is private. Log in with your key.</p>
       {/* the name lets your password manager keep the key and fill it in on your other devices */}
       <input type="text" name="username" autoComplete="username" value="SundarX Health" readOnly hidden />
-      <input className="login-key" type="password" name="password" autoComplete="current-password" aria-label="Your key" placeholder="Paste your key" value={key} onChange={e => setKey(e.target.value)} disabled={busy} />
+      <div className="login-field"><input className="login-key" type={seen ? 'text' : 'password'} name="password" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Your key" placeholder="Paste your key" value={key} onChange={e => setKey(e.target.value)} disabled={busy} />
+        <button type="button" aria-label={seen ? 'Hide the key' : 'Show the key'} onClick={() => setSeen(!seen)}>{seen ? <EyeSlash size={20} /> : <Eye size={20} />}</button></div>
       <button type="submit" className="login-go" disabled={busy}>{busy ? 'Opening' : 'Log in'}</button>
       <p className="login-note" role="status">{err}</p>
       <a href={make} target="_blank" rel="noreferrer">Make a key on GitHub</a>

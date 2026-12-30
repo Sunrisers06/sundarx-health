@@ -5,6 +5,19 @@ export interface Run { id: number; status: string; conclusion: string | null; up
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 const utf8 = (s: string) => { let out = ''; const b = new TextEncoder().encode(s); for (let i = 0; i < b.length; i += 8192) out += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(out) }
 
+/** The key out of whatever was pasted. Chat apps add line breaks, hidden characters or words around it. */
+export function cleanKey(typed: string) {
+  const seen = typed.normalize('NFKC').replace(/[^\s\x21-\x7e]/g, ''), whole = /github_pat_\w{82,}/.exec(seen)?.[0]
+  if (whole) return whole
+  const joined = seen.replace(/\s/g, '') // a key broken over two lines; what follows it is not part of it
+  return /github_pat_\w{1,82}|gh[a-z]_\w+/.exec(joined)?.[0] ?? joined
+}
+/** What is wrong with a key that GitHub refused, as far as its shape tells. */
+export function whyRefused(key: string) {
+  if (!/^(github_pat_|gh[a-z]_)/.test(key)) return 'This is not your login key. It starts with github_pat_'
+  if (key.startsWith('github_pat_') && key.length < 93) return `This key is cut off: ${key.length} of 93 characters arrived. Copy all of it again.`
+  return 'GitHub does not accept this key. One letter may have changed on the way, or the key was deleted or has expired.'
+}
 /** The private data repository, read and changed with your own key. */
 export function hub(repo: string, key: () => string, fetcher: typeof fetch = (...a) => fetch(...a)) {
   const name = repo.split('/')[1]
