@@ -1,0 +1,216 @@
+import type { Activity, Kind, PlanEdits, Settings } from './types.ts'
+import { addDays, diffDays, iso, monthOf, range, weekday, weekStart } from './dates.ts'
+import { ceilingOf, dateOf, mafTrend } from './maf.ts'
+
+export const GUARD = 1.1
+export interface Session {
+  d: string; kind: Kind; km: number
+  base: { kind: Kind; km: number } // what the planner chose before your edits
+  edited: boolean; paused: boolean; pre: boolean
+  fasterLocked: boolean // the one faster run a week, still waiting for MAF pace to improve
+  overGuard: boolean
+}
+export interface Week { start: string; km: number; light: boolean; near?: 'taper' | 'race' | 'after'; sessions: Session[] }
+export interface Plan { weeks: Week[]; byDate: Map<string, Session>; total: number }
+
+const half = (n: number) => Math.round(n * 2) / 2
+
+export function monthTargets(s: Settings, rate = s.yearTarget) {
+  const sum = s.monthKm.reduce((a, b) => a + b, 0)
+  return s.monthKm.map(k => (k / sum) * rate)
+}
+
+/** The last running day before the long run hosts the monthly MAF test. */
+function testDates(s: Settings) {
+  let wd = (s.longDay + 6) % 7
+  while (s.offDays.includes(wd)) wd = (wd + 6) % 7
+  return new Set(s.monthKm.map((_, m) => {
+    let d = iso(s.year, m, 1)
+    while (weekday(d) !== wd) d = addDays(d, 1)
+    return d
+  }))
+}
+
+const longShare = (m: number) => (m < 3 ? 0.3 : m < 6 ? 0.34 : m < 9 ? 0.32 : 0.36)
+export const TEST_KM = 5
+
+export function buildPlan(s: Settings, edits: PlanEdits, runs: Activity[], today: string): Plan {
+  const first = `${s.year}-01-01`, last = `${s.year}-12-31`
+  const months = monthTargets(s, edits.rate), frozen = edits.frozen ?? {}
+  const isPaused = (d: string) => edits.pauses.some(p => d >= p.from && d <= p.to)
+  const tests = testDates(s)
+  const improving = mafTrend(runs, ceilingOf(s), today).improving
+
+  const starts: string[] = []
+  for (let w = weekStart(first); w <= last; w = addDays(w, 7)) starts.push(w)
+  const inYear = (d: string) => d >= first && d <= last
+
+  // Light weeks take a smaller share of their month, so every month still adds up to its own target.
+  const isLight = (i: number) => i > 0 && i % 4 === 0
+  const weight = (d: string) => (isLight(diffDays(starts[0], weekStart(d)) / 7) ? 0.74 : 1)
+  const weights = months.map((_, m) => range(iso(s.year, m, 1), iso(s.year, m + 1, 0)).reduce((n, d) => n + weight(d), 0))
+  const quota = (d: string) => (months[monthOf(d)] * weight(d)) / weights[monthOf(d)]
+  const targets = starts.map(w => range(w, addDays(w, 6)).filter(inYear).reduce((n, d) => n + quota(d), 0))
+  for (const sp of edits.spreads) starts.forEach((w, i) => {
+    const n = diffDays(weekStart(sp.from), w) / 7
+    if (n >= 0 && n < sp.weeks) targets[i] += sp.km / sp.weeks
+  })
+  for (const p of edits.pauses) starts.forEach((w, i) => { // gentler return
+    const n = diffDays(weekStart(addDays(p.to, 1)), w) / 7
+    if (n === 0) targets[i] *= 0.7
+    if (n === 1) targets[i] *= 0.85
+  })
+
+  // A race makes the week before it, its own week and the week after shorter. Weeks that had begun when you added it stay.
+  const races = (edits.races ?? []).filter(r => inYear(r.d) && !isPaused(r.d)), near = new Map<string, Week['near']>()
+  for (const r of races) starts.forEach((w, i) => {
+    const n = diffDays(w, weekStart(r.d)) / 7, cut = n === 0 ? 0.5 : n === 1 && r.km >= 10 ? 0.7 : n === -1 ? (r.km >= 15 ? 0.5 : 0.7) : 1
+    if (cut === 1 || w <= r.added) return
+    targets[i] *= isLight(i) ? Math.min(1, cut / 0.74) : cut
+    if (n === 0 || !near.has(w)) near.set(w, n === 0 ? 'race' : n === 1 ? 'taper' : 'after')
+  })
+
+  const actual = new Map<string, number>()
+  for (const r of runs) actual.set(dateOf(r), Math.max(actual.get(dateOf(r)) ?? 0, r.km))
+  const byDate = new Map<string, Session>()
+  /** Longest allowed run on d. `real` looks at what you actually ran; without it, only at the plan. */
+  const limit = (d: string, real: boolean) => {
+    let best = 0
+    for (let i = 1; i <= 30; i++) {
+      const x = addDays(d, -i)
+      best = Math.max(best, x < first || (real && x < today) ? actual.get(x) ?? 0 : byDate.get(x)?.km ?? 0)
+    }
+    return Math.max(best * GUARD, 3) // 3 km is always allowed, so a long break can restart
+  }
+
+  // Days left in the old year: gentle, and not counted.
+  for (const d of s.started < first ? range(s.started, addDays(first, -1)) : []) {
+    const off = s.offDays.includes(weekday(d))
+    const base = frozen[d] ?? { kind: (off ? 'off' : 'easy') as Kind, km: off ? 0 : 3 }
+    const o = edits.overrides[d]
+    byDate.set(d, { d, ...(o ?? base), base, edited: !!o, paused: false, pre: true, fasterLocked: false, overGuard: false })
+  }
+
+  let carry = 0
+  const weeks: Week[] = starts.map((start, i) => {
+    const dates = range(start, addDays(start, 6))
+    const raced = races.find(r => dates.includes(r.d) && !frozen[r.d])
+    const normal = dates.filter(d => inYear(d) && !s.offDays.includes(weekday(d)))
+    const kept = dates.filter(d => inYear(d) && frozen[d]), runsKept = kept.filter(d => frozen[d].km > 0).length
+    const open = normal.filter(d => !isPaused(d) && !frozen[d] && d !== raced?.d)
+    // With days already behind you, the days left take only their own share of the week.
+    const size = kept.length ? runsKept + open.length : normal.length
+    const want = (size ? targets[i] * (open.length / size) : 0) + carry
+    const km = new Map(kept.map(d => [d, frozen[d].km])), kind = new Map(kept.map(d => [d, frozen[d].kind]))
+    let left = want
+    if (raced) { km.set(raced.d, raced.km); kind.set(raced.d, 'race') }
+    // Runs may differ within one week, so the guard also sees the days already placed.
+    const capFor = (d: string, real: boolean) => {
+      const inWeek = [...km].filter(([x]) => x < d && x !== raced?.d && !(real && x < today)).reduce((n, [, v]) => Math.max(n, v * GUARD), 0)
+      return Math.floor(Math.max(limit(d, real), inWeek) * 10 + 1e-6) / 10
+    }
+    const put = (d: string, k: Kind, x: number) => { const v = Math.max(2, Math.min(half(x), capFor(d, false))); km.set(d, v); kind.set(d, k); left -= v }
+    const long = raced ? undefined : open.find(d => weekday(d) === s.longDay && normal.length >= 3)
+    const test = raced ? undefined : open.find(d => tests.has(d))
+    if (test) put(test, 'test', TEST_KM)
+    if (long && long !== test && dates.filter(inYear).length >= 5) put(long, 'long', (kept.length ? targets[i] : want) * (normal.length <= 3 ? 0.44 : normal.length === 4 ? 0.38 : longShare(monthOf(long))))
+    const easy = open.filter(d => !km.has(d))
+    const shape = [1, 0.9, 1.1, 0.95, 1.05]
+    easy.forEach((d, j) => {
+      const rest = easy.slice(j).reduce((n, _, k) => n + shape[(j + k) % 5], 0)
+      put(d, 'easy', (left * shape[j % 5]) / rest)
+    })
+    /** Whatever the guard cut goes to the shorter runs still open, at most a third longer. */
+    const share = (ds: string[], real: boolean) => {
+      const top = new Map(ds.map(d => [d, Math.min(capFor(d, real), km.get(d)! * 1.35)]))
+      for (;;) {
+        if (left < 0.5) return
+        const d = ds.filter(x => km.get(x)! + 0.5 <= top.get(x)!).sort((a, b) => km.get(a)! - km.get(b)!)[0]
+        if (!d) return
+        km.set(d, km.get(d)! + 0.5); left -= 0.5
+      }
+    }
+    share(easy, false)
+    // Days still ahead also respect what you really ran lately. Days behind you never change.
+    if (dates[6] >= today) {
+      for (const d of open.filter(x => x >= today)) { const c = Math.max(2, capFor(d, true)); if (km.get(d)! > c) { left += km.get(d)! - c; km.set(d, c) } }
+      share(easy.filter(d => d >= today), true)
+    }
+    if (open.length) carry = Math.max(-2, Math.min(left, targets[i] * 0.1))
+    const faster = easy.length && !raced && near.get(start) !== 'after' && start >= `${s.year}-07-01` && start < `${s.year}-10-01` ? easy[Math.floor(easy.length / 2)] : undefined
+
+    const sessions = dates.map(d => {
+      const pre = byDate.get(d)
+      if (pre?.pre) return pre
+      const base = { kind: kind.get(d) ?? ('off' as Kind), km: km.get(d) ?? 0 }
+      if (d === faster && improving && d >= today) base.kind = 'tempo'
+      const o = edits.overrides[d]
+      const v = o ?? base
+      const x: Session = {
+        d, kind: v.kind, km: v.km, base, edited: !!o && (o.km !== base.km || o.kind !== base.kind),
+        paused: isPaused(d), pre: !inYear(d), fasterLocked: d === faster && !improving,
+        overGuard: !!o && o.km > limit(d, d >= today) + 0.05,
+      }
+      byDate.set(d, x)
+      return x
+    })
+    return { start, light: isLight(i), near: near.get(start), sessions, km: sessions.reduce((n, x) => n + (inYear(x.d) ? x.km : 0), 0) }
+  })
+  return { weeks, byDate, total: weeks.reduce((n, w) => n + w.km, 0) }
+}
+
+/** Writes down the plan of the days behind you, so a race you add or remove shapes only the days ahead. */
+export function freeze(plan: Plan, edits: PlanEdits, s: Settings, today: string) {
+  if (today <= s.started) return
+  const frozen = { ...edits.frozen }
+  for (const d of range(s.started, addDays(today, -1))) { const x = plan.byDate.get(d); if (x && !frozen[d]) frozen[d] = { kind: x.base.kind, km: x.base.km } }
+  edits.frozen = frozen
+}
+
+export const longestRecent = (runs: Activity[], d: string) =>
+  runs.filter(r => dateOf(r) < d && dateOf(r) >= addDays(d, -30)).reduce((n, r) => Math.max(n, r.km), 0)
+
+export const kmOn = (runs: Activity[], d: string) => runs.reduce((n, r) => (dateOf(r) === d ? n + r.km : n), 0)
+export const kmBetween = (runs: Activity[], a: string, b: string) =>
+  runs.reduce((n, r) => (dateOf(r) >= a && dateOf(r) <= b ? n + r.km : n), 0)
+
+export type Status = 'done' | 'partial' | 'missed' | 'todo' | 'rest' | 'extra' | 'paused'
+export function statusOf(x: Session, runs: Activity[], today: string): Status {
+  const km = kmOn(runs, x.d)
+  if (x.paused) return 'paused'
+  if (!x.km) return km > 0.5 ? 'extra' : 'rest'
+  if (km >= x.km * 0.85) return 'done'
+  if (x.d >= today) return 'todo'
+  return km > 0.5 ? 'partial' : 'missed'
+}
+
+export function outlook(plan: Plan, s: Settings, edits: PlanEdits, runs: Activity[], today: string) {
+  const first = `${s.year}-01-01`, last = `${s.year}-12-31`
+  const actual = kmBetween(runs, first, last)
+  let due = 0, ahead = 0
+  for (const w of plan.weeks) for (const x of w.sessions) {
+    if (x.d < first || x.d > last) continue
+    if (x.d < today) due += x.km
+    else ahead += Math.max(0, x.km - kmOn(runs, x.d))
+  }
+  const before = kmBetween(runs, first, addDays(today, -1))
+  return { actual, due, behind: due - before - edits.settled, forecast: actual + ahead }
+}
+
+/** Spread missed distance so no week grows by more than about 10%. */
+export function spreadFor(km: number, s: Settings, today: string) {
+  const from = addDays(weekStart(today < `${s.year}-01-01` ? `${s.year}-01-01` : today), 7)
+  const left = Math.max(1, Math.floor(diffDays(from, `${s.year}-12-31`) / 7) + 1)
+  return { from, km, weeks: Math.min(left, Math.max(2, Math.ceil(km / ((s.yearTarget / 52) * 0.1)))) }
+}
+
+export const KIND_NAME: Record<Kind, string> = { easy: 'Easy run', long: 'Long run', test: 'MAF test', tempo: 'Faster run', race: 'Race', off: 'Day off' }
+
+/** Month goal: the target, or a little less when the week pattern puts a long run just outside the month. */
+export function monthGoal(plan: Plan, s: Settings, m: number, rate?: number) {
+  const key = `${s.year}-${String(m + 1).padStart(2, '0')}`
+  let base = 0
+  const target = monthTargets(s, rate)[m]
+  for (const w of plan.weeks) for (const x of w.sessions) if (x.d.startsWith(key)) base += x.base.km
+  return Math.max(1, Math.round(Math.min(target, base)))
+}

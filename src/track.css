@@ -1,0 +1,17 @@
+/* run score, how it felt, home choices */
+.score-b { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 28px; align-items: center }
+.dial { position: relative; width: 132px } .dial circle { fill: none; stroke: var(--soft); stroke-width: 11 } .dial .on { stroke: var(--c); stroke-linecap: round } .dial p { position: absolute; inset: 0; display: grid; place-content: center; text-align: center } .dial b { font-size: 36px; font-weight: 600; letter-spacing: -.04em; line-height: 1 } .dial span { font-size: 13px; color: var(--muted); margin-top: 3px }
+.parts { display: grid; gap: 14px } .parts p { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px } .parts span { color: var(--ink2); font-size: 14px }
+.strip { margin-top: 20px } .strip > div { display: flex; gap: 2px; height: 26px } .strip i { flex: 1; border-radius: 3px; background: var(--blue); opacity: .75 } .strip i.in { background: var(--blue-mark); opacity: 1 } .strip i.over { background: var(--coral-mark); opacity: 1 } .strip i.none { background: var(--soft) } .strip p { display: flex; justify-content: space-between; color: var(--muted); font-size: 12.5px; margin: 5px 0 10px } .score .aid { margin-top: 16px }
+
+.feel { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 10px } .feel.shut { display: flex; align-items: center; gap: 11px } .feel.shut > svg { color: var(--yellow-mark) } .feel.shut small { display: block } .feel.shut .link { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; min-height: 32px } .feel.shut > .link:only-child { margin-left: 0 }
+.effort { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px } .effort button { height: 44px; border-radius: 13px; text-align: center; font-weight: 650; background: var(--soft) } .effort button:hover { background: var(--hover) } .effort button[aria-pressed='true'] { background: var(--coral-btn); color: var(--on-coral) } .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: -4px }
+.detail-feel { margin-top: 18px } .clockin { width: 130px; flex: none }
+.rundetail { display: grid; gap: 18px; min-width: 0 } .rundetail > * { min-width: 0; margin-top: 0 }
+
+.homelist li { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line) } .homelist li:first-child { border: 0 } .homelist li > div { flex: 1; min-width: 0 } .homelist small { display: block } .homelist .off b { color: var(--muted) } .moves { display: flex; gap: 4px } .moves button { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--soft) } .moves button:disabled { opacity: .35 }
+.modal footer .btn:disabled { visibility: hidden }
+
+.phone-in { display: none }
+
+@media (max-width: 860px) { .phone-in { display: inline } .rundetail { gap: 14px } .pagehead h1 small { white-space: nowrap } .score-b { grid-template-columns: 104px minmax(0, 1fr); gap: 18px } .dial { width: 104px } .dial b { font-size: 29px } .parts { gap: 11px } .parts p { gap: 0 12px; margin-bottom: 5px } .effort { gap: 4px } }

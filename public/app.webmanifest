@@ -1,0 +1,2 @@
+{ "name": "SundarX Health", "short_name": "SundarX", "start_url": "/", "display": "standalone", "background_color": "#323437", "theme_color": "#ffffff",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }] }
