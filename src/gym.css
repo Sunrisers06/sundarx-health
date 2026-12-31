@@ -1,7 +1,7 @@
 /* gym: workouts, the mixed week, steps; and the one plan for runs, gym and rest */
 .gwide { grid-column: 1 / -1 }
-.num { width: 30px; height: 30px; border-radius: 50%; background: var(--yellow); color: var(--onhue); display: grid; place-items: center; font-weight: 650; font-size: 14px }
-.k.mid { background: color-mix(in srgb, var(--coral-mark) 42%, var(--body)) } .k.grey { background: var(--body2) } .k.aqua { background: var(--aqua-mark) } .k.pale2 { background: color-mix(in srgb, var(--aqua-mark) 38%, var(--body)) } .k.green { background: var(--green-mark) }
+.gsteps .num { width: 30px; height: 30px; border-radius: 50%; background: var(--yellow); color: var(--onhue); display: grid; place-items: center; font-weight: 650; font-size: 14px }
+.k.mid { background: color-mix(in srgb, var(--coral-mark) 42%, var(--body)) } :is(.work, .restb) .k.grey { background: var(--body2) } .k.aqua { background: var(--aqua-mark) } .k.pale2 { background: color-mix(in srgb, var(--aqua-mark) 38%, var(--body)) } .k.green { background: var(--green-mark) }
 .gnext { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap } .gnext p { color: var(--ink2) } .gnext b { color: var(--ink) }
 
 .work { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 36px; margin-top: 18px; align-items: start } .work-l { position: sticky; top: 12px; display: grid; gap: 12px } .work-l > .legend { justify-content: center } .work-t { min-height: 74px; padding: 12px 15px; border-radius: 16px; background: var(--soft); font-size: 14px } .work-t p { color: var(--ink2); margin-top: 2px } .chips.small button { font-size: 13px; height: 32px; padding: 0 11px }
