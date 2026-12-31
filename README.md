@@ -20,14 +20,16 @@ The app asks Garmin for new data each time you open or reload the page, and when
 
 - **Today:** a checked quote from an athlete, today's session, health numbers and a picture to share. After a run it shows your run score and asks how it felt. The sliders button lets you hide and move the blocks.
 - **MAF progress:** is your pace at the MAF heart rate getting faster, and what is missing. Goals in place and missed with twelve weeks at a glance, every fitness number of the watch against the weeks before and a year ago, the next four weeks worked out from what you really ran, pace over the years, time in and over the band with easy starts and drift, and every run judged.
-- **Your run distances:** in Plan, choose how far most runs, recovery runs and the long run are, for example 5, 3 and 7 to 8 km. The plan sets the days and the lighter weeks, and the year target follows.
+- **One plan for runs, gym and rest:** in Plan > Adjust, pick a distance for the year. Full weeks grow by at most 10%, every fourth week is lighter, and the gym program runs along. The day after leg training and the day after the long run have no run.
+- **Fixed run distances instead:** choose how far most runs, recovery runs and the long run are, for example 5, 3 and 7 to 8 km. The plan sets the days and the lighter weeks, and the year target follows.
 - **Longer long runs, surprise runs, busy days:** in Plan, let the long run grow to 10, 15 or 21 km and keep it weekly, every two weeks or monthly; let one easy run a week or a month become a small game; and tick the days you cannot run, so the week moves around them.
 - **Your scores:** three circles on the Today page for the past four weeks: fitness, VO₂ max and sleep.
 - **Review:** one page a week with what you planned and did, one thing to fix, and a change to next week you can accept or refuse.
 - **Tracking:** shoes and their distance, a weight goal, nights recorded, and pain you wrote down.
 - **Plan:** Week, Month, Season and Adjust. Each run has steps with minutes, heart rate and pace. Add a race and the weeks around it get lighter. Adjust also saves the plan as a calendar file, with an alarm before each run if you want one.
+- **Gym:** a lower body and an upper body workout for somebody new to lifting, one of each a week. A body map shows what each exercise and each day trains, what repairs and what rests. Four steps lead from five light exercises to heavy lifts, and every muscle group gets work each week. Log your sets, and the next workout asks for one more rep, or for 2.5 kg more once every set reaches the top number. Workouts show in Plan, on Today, in the reminders and in the calendar file, and get lighter in lighter weeks.
 - **Activities:** a map of the whole year, then runs, football, walks, rides and gym. Only runs count towards running targets.
-- **Statistics > Body, Sleep and Movement:** every daily number Garmin gives, for 30 days, 3 months, a year or all your years: resting heart rate, HRV, VO₂ max, fitness age, Body Battery, stress, breathing, blood oxygen, weight, sleep and its stages, bedtime, steps, floors, calories and intensity minutes. Table > Health has them all by day, week, month and year.
+- **Statistics > Body, Sleep and Movement:** every daily number Garmin gives, for 30 days, 3 months, a year or all your years: resting heart rate, HRV, VO₂ max, fitness age, Body Battery, stress, breathing, blood oxygen, weight, sleep and its stages, bedtime, steps, floors, calories and intensity minutes. **Training** has Garmin’s training readiness, training load, race times and lactate threshold, which come only from Garmin’s export (see below). Table > Health has them all by day, week, month and year.
 - **Statistics > Routes:** routes you run often, first runs against the latest ones.
 - **Phone:** the main pages sit in a bar at the bottom. Once the app is online, "Add to Home Screen" gives it an icon.
 - **Look:** light, dark, or the same as your device, in Settings.
@@ -40,6 +42,7 @@ The logo is `public/sundarx-health.svg` and the icon is `public/icon.svg`.
 | `npm test` | Test the plan, rewards, reminders and storage rules |
 | `npm run check` | Check types |
 | `npm run online` | Connect this computer to the private data repository |
+| `npm run backup` | Add training readiness, load, race times and lactate threshold from the newest Garmin export in `data/` |
 | `npm run build`, then `npm start` | Build and run the production version |
 
 ## Where it runs
@@ -101,7 +104,7 @@ Make a new key on Garmin's site, replace it in `.env` and in the secrets of the 
 - **Activities** lists every sport from the watch, football included. Targets, MAF numbers and the running tabs of Statistics still count runs only.
 - **Photos:** JPG, PNG, WebP and HEIC/HEIF, the format of Samsung and Apple phones. HEIC is opened in the browser with `heic-to` (LGPL-3.0), which is loaded only when it is needed. Your photo is kept only in the browser, never sent to the server. The app keeps the outline of a route, not its coordinates.
 - **Statistics** are worked out in `shared/stats.ts` with published formulas, in the style of Runalyze. Training load is Banister's TRIMP, fitness and fatigue are its 42 and 7 day averages. Effective VO2max, marathon shape and race times are rough estimates. Runs slower than 10:00 per km are left out of VO2max.
-- **Health numbers** in Statistics are Garmin's own values, averaged per day in `shared/body.ts`. A week needs 2 days with a reading, a month 5 and a year 20. Today is left out of what is only known at the end of the day, such as steps. Training readiness, training status, race predictions, endurance score, hill score and lactate threshold are not given to a personal key.
+- **Health numbers** in Statistics are Garmin's own values, averaged per day in `shared/body.ts`. A week needs 2 days with a reading, a month 5 and a year 20. Today is left out of what is only known at the end of the day, such as steps. Training readiness, training load, race predictions and lactate threshold are not given to a personal key. Ask Garmin for the export of all your data, put the zip into `data/` and run `npm run backup`; run it again with a newer zip to bring them up to date. Readiness is the score you wake up with, the others are the last of the day. Nothing else in the zip is read.
 - **Older health days** back to your first activity are read once, after the run files, twelve weeks at a time. If Garmin asks for a break, the app goes on from there the next time you open it after twenty minutes. Fitness age is read for every 14th day, and for each day you sync from then on.
 - **MAF progress** is worked out in `shared/mafview.ts`. A MAF run stays under the ceiling for 90% of the time and inside the band for 40%. Pace is measured in the band when there are 30 minutes of it, or else estimated from running at every heart rate. Tested on 15 months of one runner's history, using only running over the ceiling: the middle month was 1.5% slower than the measured pace, and half of the months lay between 2% faster and 7% slower. Heart-rate drift and the first 15 minutes come from recordings already stored, so nothing is asked from Garmin again.
 - **Aerobic minutes** on that page count running from 23 beats under the ceiling up to it, 120 to 143 bpm for a ceiling of 143. The weekly tasks and challenges still count the band itself.
@@ -115,6 +118,7 @@ Make a new key on Garmin's site, replace it in `.env` and in the secrets of the 
 - **Same route:** runs are matched by the shape of the outline, the distance and the place name. Heartbeats per km = average heart rate times minutes, divided by distance. Fewer is better, but heat, hills and tired legs change it too.
 - **Shoes:** you choose the distance to change them at. 600 km is only a starting value.
 - **Weight goal:** at most half a kilo a week, and at most a tenth of your weight per goal.
-- **Distance guard:** no planned run is more than 10% longer than your longest in the past 30 days.
+- **Distance guard:** no planned run is more than 10% longer than your longest in the past 30 days. In the one plan, runs under 5 km may always grow by half a kilometre.
+- **One plan:** a week is at most 10% bigger than the last full one. After quiet weeks it starts at 75% of the fullest of the past four. What you miss is shared out over the weeks left, inside the same limits. See `shared/plan.ts` and `shared/gym.ts`.
 
 This is training guidance, not medical advice.

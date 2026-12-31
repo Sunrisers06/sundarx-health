@@ -13,6 +13,7 @@
     "test": "vitest run",
     "update": "tsx server/job.ts",
     "online": "tsx server/online.ts",
+    "backup": "tsx server/addbackup.ts",
     "check": "tsc --noEmit"
   },
   "dependencies": {

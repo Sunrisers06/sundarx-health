@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, ArrowsClockwise, Quotes, BatteryMedium, Bed, CalendarBlank, CaretLeft, CaretRight, CheckCircle, Circle, Footprints, Heartbeat, ImageSquare, Moon, PencilSimple, Pulse, SlidersHorizontal, WaveSine, XCircle } from '@phosphor-icons/react'
+import { ArrowRight, ArrowsClockwise, Barbell, Quotes, BatteryMedium, Bed, CalendarBlank, CaretLeft, CaretRight, CheckCircle, Circle, Footprints, Heartbeat, ImageSquare, Moon, PencilSimple, Pulse, SlidersHorizontal, WaveSine, XCircle } from '@phosphor-icons/react'
 import type { Activity, Day } from '../../shared/types.ts'
 import { addDays, DAYS, DAYS_LONG, range, short, weekday, weekStart } from '../../shared/dates.ts'
 import { BAND, dateOf, isUnder, split } from '../../shared/maf.ts'
@@ -24,6 +24,7 @@ import { ScoresCard } from '../scores.tsx'
 import { YearMap } from '../yearmap.tsx'
 import { WeekCard } from './review.tsx'
 import { WeightCard } from './tracking.tsx'
+import { GymToday, useGymDay } from '../gymday.tsx'
 import { dayLong, DaySheet, KIND_HUE, KIND_ICON } from './shared.tsx'
 
 const NOW = { ready: 'Ready to run', easier: 'Go easier today', rest: 'Rest or walk today', unknown: 'No recovery data yet' }
@@ -91,10 +92,11 @@ export function Today({ arg }: { arg: string }) {
   const byDay = useMemo(() => { const m = new Map<string, Activity[]>(); for (const a of data.activities) if (a.sec >= 60) { const k = dateOf(a); m.set(k, [...(m.get(k) ?? []), a]) } return m }, [data.activities])
   const acts = useMemo(() => [...(byDay.get(d) ?? [])].sort((a, b) => a.start.localeCompare(b.start)), [byDay, d]), tracks = useTracks(acts), first = data.activities.at(-1) ? dateOf(data.activities.at(-1)!) : today, before = useMemo(() => [...byDay.keys()].filter(x => x < d).sort().at(-1), [byDay, d])
   const x = plan.byDate.get(d), planned = x && d >= s.started ? x : undefined, ran = kmOn(runs, d), st = planned ? statusOf(planned, runs, today) : 'rest', rec = useMemo(() => recovery(data.days, d, s.sleepGoal), [data.days, d, s.sleepGoal]), thin = !live && rec.factors.filter(f => f.state !== 'none').length === 1 // one number does not make a verdict
-  const next = [...plan.byDate.values()].find(v => v.d > d && v.km > 0 && !v.paused), { gear, ids, work } = useCoach(), w = planned ? work(planned) : null, title = (v: { d: string; kind: keyof typeof KIND_NAME }) => (v.kind === 'race' ? nearRace(state.plan, v.d)?.name : INFO[ids.get(v.d) ?? 'easy'].name) ?? KIND_NAME[v.kind], done = st === 'done' || st === 'extra' || ran > 0.5, easeOff = live && st === 'todo' && !!planned && planned.km > 0 && (rec.level === 'rest' || rec.level === 'easier')
-  const total = acts.reduce((n, a) => ({ km: n.km + a.km, sec: n.sec + a.sec, kcal: n.kcal + (a.kcal ?? 0) }), { km: 0, sec: 0, kcal: 0 }), PI = KIND_ICON[planned?.kind ?? 'off'], one = acts.length === 1
+  const gymOf = useGymDay(), gym = planned && !planned.paused ? gymOf(d) : null, workoutDay = !!gym && !planned?.km && ran < 0.5
+  const next = [...plan.byDate.values()].find(v => v.d > d && !v.paused && (v.km > 0 || !!gymOf(v.d))), nextGym = next && !next.km ? gymOf(next.d) : null, { gear, ids, work } = useCoach(), w = planned ? work(planned) : null, title = (v: { d: string; kind: keyof typeof KIND_NAME }) => (v.kind === 'race' ? nearRace(state.plan, v.d)?.name : INFO[ids.get(v.d) ?? 'easy'].name) ?? KIND_NAME[v.kind], done = st === 'done' || st === 'extra' || ran > 0.5, easeOff = live && st === 'todo' && !!planned && planned.km > 0 && (rec.level === 'rest' || rec.level === 'easier')
+  const total = acts.reduce((n, a) => ({ km: n.km + a.km, sec: n.sec + a.sec, kcal: n.kcal + (a.kcal ?? 0) }), { km: 0, sec: 0, kcal: 0 }), PI = workoutDay ? Barbell : KIND_ICON[planned?.kind ?? 'off'], one = acts.length === 1
 
-  const planText = !planned || planned.paused ? '' : planned.km > 0 ? `Plan: ${title(planned).toLowerCase()} of ${km(planned.km)} km${live ? '' : st === 'missed' ? ', missed' : done ? ', done' : ''}` : 'Plan: day off'
+  const planText = !planned || planned.paused ? '' : planned.km > 0 ? `Plan: ${title(planned).toLowerCase()} of ${km(planned.km)} km${live ? '' : st === 'missed' ? ', missed' : done ? ', done' : ''}` : gym ? `Plan: ${gym.name.toLowerCase()} at the gym${gym.went ? ', done' : ''}` : 'Plan: day off'
   const blocks: Record<Block, ReactNode> = {
     quote: <QuoteCard d={d} />, scores: live && <ScoresCard />,
     day: <>
@@ -102,9 +104,10 @@ export function Today({ arg }: { arg: string }) {
         <div className="today-l">
           {one ? <Act a={acts[0]} shape={tracks.get(acts[0].id)?.shape} onPicture={toPicture} note={planText} /> : acts.length > 0 || !live ? <><div className="today-top"><div><h2>{acts.length ? `${acts.length} activities` : 'No activity'}</h2><p>{planText || (acts.length ? 'Recorded by your watch' : 'Nothing was recorded on this day')}</p></div></div>
             {acts.length > 0 ? <><p className="hero">{total.km >= 0.1 ? km(total.km) : clock(total.sec)}{total.km >= 0.1 && <span>km</span>}</p><p className="sub">{total.km >= 0.1 && `${clock(total.sec)} in total`}{total.kcal > 0 && `${total.km >= 0.1 ? ', ' : ''}${int(total.kcal)} kcal`}</p></> : before && <div className="row"><Btn onClick={() => to(before)}>Go to {short(before)}, your last activity before</Btn></div>}</>
-          : <><div className="today-top"><span className={cx('blob lg', KIND_HUE[planned?.kind ?? 'off'])}><PI size={24} /></span><div><h2>{planned?.paused ? 'Plan paused' : planned ? title(planned) : 'Day off'}</h2><p>Nothing recorded yet today</p></div></div>
+          : <><div className="today-top"><span className={cx('blob lg', workoutDay ? 'yellow' : KIND_HUE[planned?.kind ?? 'off'])}><PI size={24} /></span><div><h2>{planned?.paused ? 'Plan paused' : workoutDay ? gym.name : planned ? title(planned) : 'Day off'}</h2><p>{workoutDay && gym.done ? 'Workout done. Well done' : 'Nothing recorded yet today'}</p></div></div>
             {planned && planned.km > 0 && !planned.paused ? <><p className="hero">{km(planned.km)}<span>km</span></p><p className="sub">About {w!.min} minutes, main part at {Math.round(w!.lo)} to {Math.round(w!.hi)} bpm</p><Profile w={w!} g={gear} big /><SurpriseNote d={d} /></>
-            : <><p className="hero words">{planned?.paused ? 'Your plan is on hold' : 'Rest well'}</p><p className="sub">{next ? `Next: ${title(next).toLowerCase()} of ${km(next.km)} km on ${dayLong(next.d)}` : ''}</p></>}
+            : workoutDay ? <GymToday d={d} />
+            : <><p className="hero words">{planned?.paused ? 'Your plan is on hold' : 'Rest well'}</p><p className="sub">{nextGym ? `Next: ${nextGym.name.toLowerCase()} at the gym on ${dayLong(nextGym.d)}` : next ? `Next: ${title(next).toLowerCase()} of ${km(next.km)} km on ${dayLong(next.d)}` : ''}</p></>}
             <div className="row">{planned && planned.km > 0 && !planned.paused && <Btn onClick={() => go('plan')}>See every step</Btn>}{planned && planned.kind !== 'race' && <Btn onClick={() => setEdit(true)}><PencilSimple />Change today</Btn>}{before && <Btn onClick={() => to(before)}>Last activity, {short(before)}</Btn>}</div></>}
         </div>
         <div className={cx('recovery', thin ? 'unknown' : rec.level)}>

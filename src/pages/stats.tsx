@@ -11,10 +11,10 @@ import { go } from '../shell.tsx'
 import { BarRows, Columns, dateLong, heat, Scatter, TimeChart, YearCurves, type Panel } from '../statcharts.tsx'
 import { RoutesTab } from '../routes.tsx'
 import { Key, monthName, None, Tile } from '../statparts.tsx'
-import { BodyTab, BodyTable, MoveTab, SleepTab } from './statsbody.tsx'
+import { BodyTab, BodyTable, MoveTab, TrainTab, SleepTab } from './statsbody.tsx'
 import '../stats.css'
 
-const TABS = [['fitness', 'Fitness'], ['volume', 'Volume'], ['intensity', 'Intensity'], ['technique', 'Technique'], ['habits', 'Habits'], ['records', 'Records'], ['routes', 'Routes'], ['body', 'Body'], ['sleep', 'Sleep'], ['move', 'Movement'], ['table', 'Table']] as const
+const TABS = [['fitness', 'Fitness'], ['volume', 'Volume'], ['intensity', 'Intensity'], ['technique', 'Technique'], ['habits', 'Habits'], ['records', 'Records'], ['routes', 'Routes'], ['body', 'Body'], ['sleep', 'Sleep'], ['move', 'Movement'], ['train', 'Training'], ['table', 'Table']] as const
 type Tab = (typeof TABS)[number][0]
 const one = (v: number) => v.toFixed(1), pct = (v: number) => `${Math.round(v * 100)}%`
 const hours = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)} h ${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}` : `${Math.round(sec / 60)} min`)
@@ -27,7 +27,7 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 export function Stats({ arg }: { arg: string }) {
   const { data, runs, state, today } = useApp(), tab = (TABS.some(t => t[0] === arg) ? arg : 'fitness') as Tab
   const l = useMemo(() => S.limits(data.activities, data.days, state.settings.age, today), [data, state.settings.age, today])
-  const Health = tab === 'body' ? BodyTab : tab === 'sleep' ? SleepTab : tab === 'move' ? MoveTab : null
+  const Health = tab === 'body' ? BodyTab : tab === 'sleep' ? SleepTab : tab === 'move' ? MoveTab : tab === 'train' ? TrainTab : null
   return <><PageHead title="Statistics" />
     {Health ? <Health bar={side => <Bar tab={tab}>{side}</Bar>} /> : tab === 'table' && !runs.length ? <><Bar tab="table" /><div className="stg"><BodyTable /></div></> : !runs.length ? <><Bar tab={tab} /><Card><div className="empty"><p>Your running statistics appear after your first run is synced.</p></div></Card></>
     : tab === 'fitness' ? <Fitness l={l} /> : tab === 'volume' ? <Volume l={l} /> : tab === 'intensity' ? <Intensity l={l} /> : tab === 'technique' ? <Technique l={l} /> : tab === 'habits' ? <Habits /> : tab === 'records' ? <RecordsTab /> : tab === 'routes' ? <><Bar tab="routes" /><RoutesTab /></> : <TableTab l={l} />}</>

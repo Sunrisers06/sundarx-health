@@ -2,6 +2,7 @@ import type { Activity, AppData, AppState, Day } from './types.ts'
 import { addDays, diffDays, iso, monthOf, MONTHS_LONG, range, weekStart } from './dates.ts'
 import { ceilingOf, dateOf, isUnder, mafPace, runsOf, split } from './maf.ts'
 import { GUARD, kmBetween, kmOn, monthGoal, type Plan } from './plan.ts'
+import { gymDay } from './gym.ts'
 import { challengePoints } from './challenges.ts'
 import { hm, quantile } from './recovery.ts'
 
@@ -15,10 +16,10 @@ const daysOf = (days: Day[], a: string, b: string) => days.filter(x => x.d >= a 
 export const bandMin = (runs: Activity[], ceil: number, a: string, b: string) =>
   runs.reduce((n, r) => (dateOf(r) >= a && dateOf(r) <= b ? n + (split(r, ceil)?.band ?? 0) / 60 : n), 0)
 
-/** Rest is honoured once the day is over and no run was recorded. */
+/** Rest is honoured once the day is over and no run was recorded. A gym day is not a rest day. */
 export const restKept = (c: Ctx, runs: Activity[], d: string) => {
   const x = c.plan.byDate.get(d)
-  return !!x && x.kind === 'off' && !x.paused && d >= c.state.settings.started && d < c.today && kmOn(runs, d) < 0.5
+  return !!x && x.kind === 'off' && !x.paused && d >= c.state.settings.started && d < c.today && kmOn(runs, d) < 0.5 && !gymDay(c.plan, c.state, d, c.today)
 }
 
 /** This week's sleep step: half an hour above your recent usual night, rising toward the full goal. In hours. */
@@ -48,7 +49,8 @@ export function weekTasks(c: Ctx, week: string): Task[] {
 
   if (s.gym && n % 2 === 1) {
     const now = c.state.gym.filter(g => g.d >= week && g.d <= end).length
-    out.push(task({ id: `${week}-gym`, icon: 'gym', title: `Log ${s.gymDays.length || 1} gym sessions`, now, goal: s.gymDays.length || 1, unit: 'sessions' }))
+    const goal = Math.max(1, wk?.sessions.filter(x => gymDay(c.plan, c.state, x.d, c.today)).length ?? 0)
+    out.push(task({ id: `${week}-gym`, icon: 'gym', title: goal === 1 ? 'Log one gym session' : `Log ${goal} gym sessions`, now, goal, unit: goal === 1 ? 'session' : 'sessions' }))
   } else if (n % 3 === 1) {
     const offs = wk?.sessions.filter(x => x.kind === 'off' && !x.paused).map(x => x.d) ?? []
     out.push(task({ id: `${week}-rest`, icon: 'rest', title: 'Take your day off as a real day off', now: offs.filter(d => restKept(c, runs, d)).length ? 1 : 0, goal: 1, unit: 'day' }))
@@ -107,7 +109,7 @@ export function points(c: Ctx): Points {
       // Distance beyond the safe limit earns nothing. At most 90 points a day.
       p.band += Math.round(Math.min(90, min * Math.min(1, cap / km)))
     }
-    if (restKept(c, runs, d)) p.rest += 10
+    if (restKept(c, runs, d) || c.state.gym.some(g => g.d === d && g.part)) p.rest += 10
     if ((c.data.days.find(x => x.d === d)?.sleep ?? 0) >= sleepStep(c.data.days, weekStart(d), s.sleepGoal) * 3600) p.sleep += 10
   }
   for (let w = weekStart(from); w <= last; w = addDays(w, 7)) p.tasks += weekTasks(c, w).filter(t => t.done).reduce((n, t) => n + t.pts, 0)

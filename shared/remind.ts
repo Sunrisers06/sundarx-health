@@ -2,6 +2,7 @@ import type { AppState, Day } from './types.ts'
 import type { Plan } from './plan.ts'
 import { gearOf, INFO, nearRace, sessions, workOn } from './coach.ts'
 import { addDays, weekday } from './dates.ts'
+import { exLow, gymDay } from './gym.ts'
 import { kmOn } from './plan.ts'
 import { runsOf } from './maf.ts'
 import { sleepHabit } from './track.ts'
@@ -12,13 +13,16 @@ export interface RemindCtx { acts: Activity[]; days: Day[]; state: AppState; pla
 export function morning(c: RemindCtx): Message | null {
   const s = c.state.settings, x = c.plan.byDate.get(c.today), tag = 'morning', url = '/#/today'
   if (!x || x.paused || c.today < s.started) return null
+  const g = gymDay(c.plan, c.state, c.today, c.today)
+  if (!x.km && g?.done) return null
+  if (!x.km && g) return { tag, url: '/#/gym', title: `${g.name} today`, body: `About ${g.min} minutes, ${g.moves.length} exercises: ${g.moves.slice(0, 3).map(m => exLow(m.ex)).join(', ')} and more.` }
   if (!x.km) return { tag, url, title: 'Day off today', body: 'Walk or stretch if you like. You get fitter while you rest.' }
   if (kmOn(runsOf(c.acts), c.today) > 0.5) return null // already done
   const w = workOn(x, sessions(c.plan, s, c.state.plan), gearOf(c.acts, c.days, s, c.today), c.state.plan)
   return { tag, url, title: `${nearRace(c.state.plan, c.today)?.name ?? INFO[w.id].name}, ${x.km} km`, body: `About ${w.min} minutes, ${Math.round(w.lo)} to ${Math.round(w.hi)} bpm.` }
 }
 export function evening(c: RemindCtx): Message {
-  const s = c.state.settings, h = sleepHabit(c.days, s.sleepGoal, c.today), next = c.plan.byDate.get(addDays(c.today, 1)), then = next && !next.paused && next.km ? ` Tomorrow: ${next.km} km.` : ''
+  const s = c.state.settings, h = sleepHabit(c.days, s.sleepGoal, c.today), next = c.plan.byDate.get(addDays(c.today, 1)), gym = gymDay(c.plan, c.state, addDays(c.today, 1), c.today), then = next && !next.paused && next.km ? ` Tomorrow: ${next.km} km.` : gym ? ` Tomorrow: ${gym.name.toLowerCase()} at the gym.` : ''
   if (weekday(c.today) === 0) return { tag: 'evening', url: '/#/review', title: 'Your week is ready', body: 'Look back for one minute, and wear your watch tonight.' }
   return { tag: 'evening', url: '/#/today', title: 'Wear your watch tonight', body: `Your goal is ${s.sleepGoal} hours. ${h.row > 1 ? `${h.row} nights in a row so far.` : `${h.got} of the last 30 nights are recorded.`}${then}` }
 }

@@ -2,9 +2,10 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { addDays, DAYS, DAYS_LONG, diffDays, iso, MONTHS, short, weekStart } from '../../shared/dates.ts'
 import { BODY, bodyOf, bodyRows, byWeekday, compare, latest, LEAST, smooth, topDay, type BodyId, type BodyMetric, type BodyRow, type By } from '../../shared/body.ts'
 import { hm } from '../../shared/recovery.ts'
+import type { Day } from '../../shared/types.ts'
 import { useApp } from '../store.tsx'
 import { Card, Tabs } from '../ui.tsx'
-import { int, km } from '../format.ts'
+import { clock, int, km, pace } from '../format.ts'
 import { Columns, dateLong, Stack, TimeChart, type Panel } from '../statcharts.tsx'
 import { Key, monthName, None, Tile } from '../statparts.tsx'
 
@@ -14,15 +15,17 @@ const SPANS: [Span, string][] = [['30', '30 days'], ['90', '3 months'], ['365', 
 type Bar = (side?: ReactNode) => ReactNode
 
 const at24 = (min: number) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` }
-const say = (m: BodyMetric, v: number) => (m.fmt === 'time' ? hm(v) : m.fmt === 'clock' ? at24(v) : m.fmt === 'one' ? km(v) : int(v))
+const say = (m: BodyMetric, v: number) => (m.fmt === 'time' ? hm(v) : m.fmt === 'clock' ? at24(v) : m.fmt === 'race' ? clock(v) : m.fmt === 'pace' ? pace(v) : m.fmt === 'one' ? km(v) : int(v))
+/** Times where less is better are drawn upside down, so a line that climbs is always good news. */
+const fast = (m: BodyMetric) => m.fmt === 'race' || m.fmt === 'pace'
 const full = (m: BodyMetric, v: number) => `${say(m, v)}${m.unit && m.fmt !== 'time' ? ` ${m.unit}` : ''}`
 /** Times are drawn in hours, so the lines of the scale fall on whole ones. */
-const draw = (m: BodyMetric, v: number | null | undefined) => (v == null ? null : m.fmt === 'time' ? v / 3600 : v), axis = (m: BodyMetric) => (v: number) => (m.fmt === 'time' ? `${km(v)} h` : m.fmt === 'clock' ? at24(v) : km(v))
+const draw = (m: BodyMetric, v: number | null | undefined) => (v == null ? null : m.fmt === 'time' ? v / 3600 : v), axis = (m: BodyMetric) => (v: number) => (m.fmt === 'time' ? `${km(v)} h` : m.fmt === 'clock' ? at24(v) : fast(m) ? say(m, v).replace(/^(\d+:\d\d):00$/, '$1') : km(v))
 const told = (m: BodyMetric) => (v: number) => full(m, m.fmt === 'time' ? v * 3600 : v)
 const rowName = (by: By) => (r: BodyRow) => (by === 'day' ? dateLong(r.from) : by === 'week' ? `${short(r.from)} to ${dateLong(r.to)}` : by === 'month' ? monthName(r.from) : r.key)
 
-function useSpan() {
-  const { data, today } = useApp(), [span, setSpan] = useState<Span>('90'), first = data.days[0]?.d ?? today
+function useSpan(has?: (d: Day) => boolean) {
+  const { data, today } = useApp(), [span, setSpan] = useState<Span>('90'), first = (has ? data.days.find(has) : data.days[0])?.d ?? today
   const wide = span === 'all' ? first : addDays(today, -(Number(span) - 1)), from = wide < first ? first : wide
   // One point a day up to three months, a week in a year, a month over many years.
   const by: By = span === '30' || span === '90' ? 'day' : span === '365' || diffDays(from, today) < 200 ? 'week' : 'month'
@@ -39,15 +42,15 @@ const Latest = ({ id, name, none = '' }: { id: BodyId; name?: string; none?: str
 function Head({ l, id }: { l: Look; id: BodyId }) {
   const m = bodyOf(id), c = useMemo(() => compare(l.days, id, l.from, l.today), [l.days, id, l.from, l.today])
   if (c.now == null) return null
-  const gap = c.was == null || l.span === 'all' ? null : c.now - c.was, size = gap == null ? '' : m.fmt === 'clock' ? `${Math.round(Math.abs(gap))} min` : m.fmt === 'time' ? `${Math.round(Math.abs(gap) / 60)} min` : m.fmt === 'one' || Math.abs(gap) < 10 ? km(Math.abs(gap)) : int(Math.abs(gap))
-  const word = gap == null ? '' : /^0( min)?$/.test(size) ? 'same as before' : `${size} ${m.fmt === 'clock' ? (gap > 0 ? 'later' : 'earlier') : m.fmt === 'time' ? (gap > 0 ? 'more' : 'less') : gap > 0 ? 'higher' : 'lower'} than before`
+  const gap = c.was == null || l.span === 'all' ? null : c.now - c.was, size = gap == null ? '' : m.fmt === 'clock' ? `${Math.round(Math.abs(gap))} min` : m.fmt === 'time' ? `${Math.round(Math.abs(gap) / 60)} min` : fast(m) ? (Math.abs(gap) < 59.5 ? `${Math.round(Math.abs(gap))} s` : `${clock(Math.abs(gap))} min`) : m.fmt === 'one' || Math.abs(gap) < 10 ? km(Math.abs(gap)) : int(Math.abs(gap))
+  const word = gap == null ? '' : /^0( min| s)?$/.test(size) ? 'same as before' : `${size} ${m.fmt === 'clock' ? (gap > 0 ? 'later' : 'earlier') : fast(m) ? (gap > 0 ? 'slower' : 'faster') : m.fmt === 'time' ? (gap > 0 ? 'more' : 'less') : gap > 0 ? 'higher' : 'lower'} than before`
   return <p className="metric" data-tip={`${m.name}\n${m.tip}${gap == null ? '' : `. Compared with the ${l.span === '365' ? 'year' : `${l.span} days`} before`}`} tabIndex={0}>{say(m, c.now)}{m.unit && m.fmt !== 'time' && <small>{m.unit}</small>}<small>average{word && `, ${word}`}</small></p>
 }
 /** One card with one to three lines on the same scale. In three months the days are dots and the line is their 7-day average. */
-function Lines({ l, title, of, also, zero, className = 's6 fill' }: { l: Look; title?: string; of: [BodyId, string, string?][]; also?: { title: string; of: [BodyId, string, string?][] }; zero?: boolean; className?: string }) {
+function Lines({ l, title, of, also, zero, refs, className = 's6 fill' }: { refs?: Panel['refs']; l: Look; title?: string; of: [BodyId, string, string?][]; also?: { title: string; of: [BodyId, string, string?][] }; zero?: boolean; className?: string }) {
   const c = useMemo(() => {
     const ids = [...of, ...(also?.of ?? [])].map(x => x[0]), rows = bodyRows(l.days, ids, l.by, l.from, l.today), dots = l.span === '90' && l.by === 'day'
-    const panel = (xs: [BodyId, string, string?][], h: number, title?: string): Panel => { const m = bodyOf(xs[0][0]); return { h, title, zero, fmt: axis(m), pace: m.fmt === 'clock', series: xs.flatMap(([id, hue, name]) => {
+    const panel = (xs: [BodyId, string, string?][], h: number, title?: string): Panel => { const m = bodyOf(xs[0][0]); return { h, title, zero, refs, fmt: axis(m), pace: m.fmt === 'clock' || fast(m), invert: fast(m), series: xs.flatMap(([id, hue, name]) => {
       const q = bodyOf(id), v = rows.map(r => draw(q, r.v[id])), fmt = told(q), n = name ?? q.name
       return dots && !q.rare ? [{ name: n, hue, pts: v.flatMap((y, i) => (y == null ? [] : [{ i, v: y }])), fmt }, { name: ids.length > 1 ? `${n}, 7 days` : '7-day average', hue, v: smooth(v), gap: 3, fmt }] : [{ name: n, hue, v, gap: q.rare ? 400 : l.by === 'day' ? 3 : 1, fmt }]
     }) } }
@@ -126,6 +129,23 @@ export function MoveTab({ bar }: { bar: Bar }) {
     <Lines l={l} of={[['kAct', 'coral']]} zero />
     <div className="streclist"><Best name="Most steps" id="steps" /><Best name="Most floors" id="floors" /><Best name="Most active calories" id="kAct" /><Best name="Most intensity minutes" id="im" /></div>
     <Missing l={l} ids={['steps', 'floors', 'kAct', 'im']} /><Since l={l}>Vigorous minutes count twice in the total, as in Garmin Connect. The best days are of all time.</Since>
+  </div></>
+}
+
+const hasTraining = (d: Day) => d.ready != null || d.load != null || d.p5 != null || d.ltHr != null
+/** Garmin's own training numbers. They come from the export of all your data, not from the daily update. */
+export function TrainTab({ bar }: { bar: Bar }) {
+  const l = useSpan(hasTraining), last = useMemo(() => l.days.findLast(hasTraining)?.d, [l.days])
+  if (!last) return <>{bar()}<Card><None>Garmin gives training readiness, training load, race times and lactate threshold only in the export of all your data. Put that zip into the data folder on your computer and run npm run backup.</None></Card></>
+  return <>{bar(l.pick)}<div className="stg">
+    {last < addDays(l.today, -7) && <p className="banner">These numbers end on {dateLong(last)}. A newer export from Garmin brings them up to date.</p>}
+    <div className="sttiles"><Latest id="ready" /><Latest id="load" /><Latest id="ratio" /><Latest id="ltHr" /><Latest id="p5" name="5 km race" /><Latest id="p10" name="10 km race" /><Latest id="p21" /><Latest id="ltPace" /></div>
+    <Lines l={l} of={[['ready', 'green']]} className="" />
+    <Lines l={l} title="Training load, by Garmin" of={[['load', 'coral', 'Acute'], ['loadLong', 'blue', 'Chronic']]} zero /><Lines l={l} of={[['ratio', 'yellow']]} zero refs={[{ v: 0.8, text: '0.8' }, { v: 1.4, text: 'Optimal up to 1.4' }]} />
+    <Lines l={l} title="5 km race time" of={[['p5', 'coral']]} /><Lines l={l} title="10 km race time" of={[['p10', 'blue']]} />
+    <Lines l={l} title="Half marathon time" of={[['p21', 'aqua']]} /><Lines l={l} title="Marathon time" of={[['p42', 'pink']]} />
+    <Lines l={l} of={[['ltHr', 'coral']]} /><Lines l={l} of={[['ltPace', 'blue']]} />
+    <p className="stnote">Garmin leaves these numbers out of the daily update, so they come from your export and end on {dateLong(last)}. For newer ones, ask Garmin for a new export, put the zip into the data folder on your computer and run npm run backup. Times and paces are drawn upside down: up is faster. The race times are Garmin’s guesses; the ones under Fitness are worked out by this app from your runs.</p>
   </div></>
 }
 

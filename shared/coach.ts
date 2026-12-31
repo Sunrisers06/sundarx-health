@@ -4,6 +4,7 @@ import { pains, serious, spotName } from './score.ts'
 import { BAND, ceilingOf, dateOf, isUnder, mafPace, mafTrend, runsOf } from './maf.ts'
 import { kmOn, type Plan, type Session, type Week } from './plan.ts'
 import { hm, recovery } from './recovery.ts'
+import { setsOf, type GymDay } from './gym.ts'
 import { limits, loadDays, type LoadDay } from './stats.ts'
 
 /* The coach: turns the distances of the planner into full sessions, weeks and training blocks. Distances never change here. */
@@ -126,7 +127,7 @@ export function sessions(plan: Plan, s: Settings, edits: PlanEdits): Map<string,
   for (const [d, x] of plan.byDate) if (x.pre) out.set(d, x.kind === 'off' ? 'off' : 'easy')
   plan.weeks.forEach((w, i) => {
     const phase = phaseOf(w.start, s.year), turn = cycleOf(i), quiet = w.light || i === 0 || !!w.near
-    const free = w.sessions.filter(x => x.kind === 'easy' && !hard(addDays(x.d, -1)) && x.km >= (edits.rhythm ? edits.rhythm.main - 0.5 : 2.5)), tempo = w.sessions.some(x => x.kind === 'tempo')
+    const legs = (d: string) => s.gym && weekday(addDays(d, -1)) === s.gymDays[0], free = w.sessions.filter(x => x.kind === 'easy' && !hard(addDays(x.d, -1)) && !legs(x.d) && x.km >= (edits.rhythm ? edits.rhythm.main - 0.5 : 2.5)), tempo = w.sessions.some(x => x.kind === 'tempo')
     const star = quiet || tempo || (phase === 0 && i < 3) ? undefined : free[Math.floor((free.length - 1) / 2)]
     const special: WorkId = phase === 0 ? 'strides' : phase === 1 ? (turn % 2 ? 'hills' : 'strides') : phase === 2 ? 'strides' : turn % 2 ? 'progress' : 'hills'
     for (const x of w.sessions) {
@@ -180,16 +181,16 @@ const STRENGTH: Extra[] = [
   { name: 'Strength B', min: 15, moves: ['Split squat, 3 × 8 each leg', 'One-leg deadlift, 3 × 8', 'Calf raise, bent knee, 3 × 15', 'Dead bug, 2 × 10 each side'] },
 ]
 const MOBILITY: Extra = { name: 'Mobility', min: 8, moves: ['Hip flexor stretch, 1 min each side', 'Calf stretch, 1 min each side', 'Ankle circles and rocks', 'Slow leg swings, 10 each way'] }
-/** Two strength days and mobility after the long run. Gym days win when the gym is on. Strength never sits right before an important run. */
+/** Two short strength days at home and mobility after the long run. With the gym on, the workouts there replace the ones at home. */
 export function extraOn(week: Week, d: string, s: Settings): Extra | null {
   const x = week.sessions.find(v => v.d === d)
   if (!x || x.paused || x.pre || s.extras === false) return null
   const big = (v?: Session) => !!v && ['long', 'test', 'race', 'tempo'].includes(v.kind)
   if (x.kind === 'long' || x.kind === 'race') return MOBILITY
-  if (week.near === 'race') return null
+  if (week.near === 'race' || s.gym) return null
   const next = (v: Session) => week.sessions[week.sessions.indexOf(v) + 1]
-  let days = s.gym ? week.sessions.filter(v => s.gymDays.includes(weekday(v.d))) : week.sessions.filter(v => v.kind === 'easy' && !big(next(v)))
-  if (!s.gym && days.length > 2) days = [days[0], days.at(-1)!]
+  let days = week.sessions.filter(v => v.kind === 'easy' && !big(next(v)))
+  if (days.length > 2) days = [days[0], days.at(-1)!]
   const i = days.slice(0, week.light || week.near ? 1 : 2).indexOf(x)
   return i < 0 ? null : STRENGTH[i]
 }
@@ -266,11 +267,12 @@ const mmss = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.rou
 export const stepLine = (t: Step) => `${t.name}: ${t.min} min, ${Math.round(t.lo)}–${Math.round(t.hi)} bpm, about ${mmss(t.pace)} /km`
 /** All-day events any calendar can import. */
 /** With `at` ("06:30") every run has a clock time and an alarm 15 minutes before; without it, runs are all-day entries. */
-export function ics(plan: Plan, ids: Map<string, WorkId>, g: Gear, edits: PlanEdits, from: string, to: string, at?: string): string {
+export function ics(plan: Plan, ids: Map<string, WorkId>, g: Gear, edits: PlanEdits, from: string, to: string, at?: string, gyms: GymDay[] = []): string {
   const day = (d: string) => d.replaceAll('-', ''), out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SundarX Health//Plan//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Running plan']
   for (const x of [...plan.byDate.values()].filter(v => v.d >= from && v.d <= to && v.km > 0 && !v.paused).sort((a, b) => a.d.localeCompare(b.d))) {
     const w = workOn(x, ids, g, edits), name = nearRace(edits, x.d)?.name ?? w.name
     out.push('BEGIN:VEVENT', `UID:${x.d}@maf-year`, `DTSTAMP:${day(from)}T000000Z`, ...(at ? [`DTSTART:${day(x.d)}T${at.replace(':', '')}00`, `DURATION:PT${Math.max(10, Math.round(w.min))}M`] : [`DTSTART;VALUE=DATE:${day(x.d)}`, `DTEND;VALUE=DATE:${day(addDays(x.d, 1))}`]), `SUMMARY:${esc(`${name}, ${x.km} km`)}`, `DESCRIPTION:${esc([`About ${w.min} min`, ...w.steps.map(stepLine), '', w.why].join('\n'))}`, 'TRANSP:TRANSPARENT', ...(at ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`${name}, ${x.km} km`)}`, 'TRIGGER:-PT15M', 'END:VALARM'] : []), 'END:VEVENT')
   }
+  for (const x of gyms) out.push('BEGIN:VEVENT', `UID:${x.d}-gym@maf-year`, `DTSTAMP:${day(from)}T000000Z`, `DTSTART;VALUE=DATE:${day(x.d)}`, `DTEND;VALUE=DATE:${day(addDays(x.d, 1))}`, `SUMMARY:${esc(`Gym: ${x.name.toLowerCase()}`)}`, `DESCRIPTION:${esc([`About ${x.min} min`, ...x.moves.map(m => `${m.ex}: ${setsOf(m, x)} sets`)].join('\n'))}`, 'TRANSP:TRANSPARENT', 'END:VEVENT')
   return [...out, 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n'
 }

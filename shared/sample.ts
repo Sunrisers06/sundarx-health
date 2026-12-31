@@ -45,6 +45,7 @@ function more(d: string, i: number): Partial<Day> {
     hrvHigh: n(85, 30), hrMin: n(48, 5), hrMax: n(118, 50), stressMax: n(70, 25), calm: n(28000, 6000), low: n(14000, 5000), mid: n(6000, 4000), high: n(600, 2500), bbUp: n(45, 25), bbDown: n(40, 30),
     resp: n(14, 2), respMin: n(8, 3), respMax: n(20, 4), spo2: n(94, 4), spo2Min: n(82, 8), stepGoal: 8000, walked: n(4800, 5200), floors: n(1, 9), kRest: 1850, kAct: n(250, 600), mod: n(5, 25), vig: n(0, 30), imGoal: 150,
     wakes: n(0, 3), awake: n(300, 1800), bed: n(-70, 90), up: n(360, 60), need: 27900, sleepHr: n(55, 6), sleepStress: n(12, 10), sleepResp: n(13, 2), sleepSpo2: n(94, 4), ...(i % 5 === 0 ? { vo2: +(43 + i / 200 + r()).toFixed(1) } : {}), ...(i % 14 === 0 ? { fitAge: +(37 - i / 200).toFixed(1), fitBest: 33 } : {}),
+    ready: n(30, 55), load: n(180, 160), loadLong: n(230, 60), p5: n(1650, 40) - Math.round(i / 5), p10: n(3560, 70) - Math.round(i / 3), p21: n(8250, 120) - i, p42: n(18600, 250) - i, ...(i % 40 === 0 ? { ltHr: n(166, 6), ltPace: 350 - Math.round(i / 20) } : {}),
   }
 }
 export function sampleData(today: string): AppData {

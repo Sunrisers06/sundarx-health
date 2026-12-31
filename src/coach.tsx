@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Barbell, Bed, CheckCircle, Drop, FlagCheckered, Info, Moon, PencilSimple, Trash, WarningCircle } from '@phosphor-icons/react'
 import type { RaceDay, WorkId } from '../shared/types.ts'
-import { addDays, diffDays, short, weekStart } from '../shared/dates.ts'
+import { addDays, DAYS, diffDays, short, weekday, weekStart } from '../shared/dates.ts'
 import { buildPlan, freeze, kmBetween, kmOn, outlook, spreadFor, statusOf, type Session } from '../shared/plan.ts'
 import { CHOICES, coachNotes, extraOn, fuelFor, gearOf, INFO, lighter, nearRace, pieces, sessions, weekFocus, workOn, type Gear, type WeekSum, type Work } from '../shared/coach.ts'
 import { dateOf, split } from '../shared/maf.ts'
@@ -12,6 +12,7 @@ import { Btn, Calendar, Card, cx, Modal, Stepper, Switch } from './ui.tsx'
 import { clock, int, km, pace } from './format.ts'
 import { dayLong, KIND_HUE, KIND_ICON } from './pages/shared.tsx'
 import { SurpriseNote } from './planmore.tsx'
+import { GymSess, RestBody, useGymDay } from './gymday.tsx'
 import './plan.css'
 
 /** Everything the plan screens need from the coach, worked out once per change. */
@@ -39,11 +40,13 @@ const bpm = (a: number, b: number) => `${Math.round(a)}–${Math.round(b)}`
 
 /** The whole session of one day: steps, reasons, fuel, strength, and how it went. */
 export function SessionCard({ d, onEdit, onOff }: { d: string; onEdit: () => void; onOff: () => void }) {
-  const { state, plan, runs, today, ceil, update } = useApp(), s = state.settings, { gear, work } = useCoach(), x = plan.byDate.get(d)
+  const { state, plan, runs, today, ceil, update } = useApp(), s = state.settings, { gear, work } = useCoach(), x = plan.byDate.get(d), gym = useGymDay()(d)
   if (!x || d < s.started) return null
+  if (gym && !x.km && kmOn(runs, d) < 0.5) return <GymSess d={d} onEdit={onEdit} />
   const w = work(x), I = KIND_ICON[x.kind], race = x.kind === 'race' ? nearRace(state.plan, d) : undefined, st = statusOf(x, runs, today), can = d >= today && !x.paused, choices = can && kmOn(runs, d) < 0.5 ? CHOICES[x.kind] : undefined
   const wk = plan.weeks.find(v => v.start === weekStart(d)), extra = wk ? extraOn(wk, d, s) : null, fuel = fuelFor(w.min, !!race)
   const pick = (id: WorkId) => update(`${INFO[id].name} on ${dayLong(d)}`, q => { q.plan.works = { ...q.plan.works, [d]: id } })
+  if (s.gym && x.kind === 'off' && !x.paused && kmOn(runs, d) < 0.5) return <RestBody d={d} onEdit={onEdit} />
   return <Card className="sess">
     <header className="sess-h"><span className={cx('blob lg', KIND_HUE[x.kind])}><I size={26} /></span><div><h2>{x.paused ? 'Plan paused' : race?.name ?? w.name}</h2><p>{d === today ? 'Today' : dayLong(d)}</p></div>
       {x.km > 0 && !x.paused && <dl><div><dt>Distance</dt><dd>{km(x.km)}<small>km</small></dd></div><div><dt>Time</dt><dd>{w.min < 100 ? w.min : clock(w.min * 60).slice(0, -3)}<small>{w.min < 100 ? 'min' : 'h'}</small></dd></div><div data-tip={'Training load\nMinutes times effort (TRIMP), the same number as in Statistics'} tabIndex={0}><dt>Load</dt><dd>{w.load}</dd></div></dl>}
@@ -58,6 +61,7 @@ export function SessionCard({ d, onEdit, onOff }: { d: string; onEdit: () => voi
         <ul className="ticks">{w.how.map(t => <li key={t}>{t}</li>)}</ul>
         {fuel && <p className="aid"><Drop size={18} /><span>{fuel}</span></p>}
         {extra && <div className="aid"><Barbell size={18} /><span><b>{extra.name}, {extra.min} min{x.km > 0 ? ' after the run' : ''}</b>{extra.moves.map(m => <small key={m}>{m}</small>)}</span></div>}
+        {gym && <a className="aid" href="#/gym"><Barbell size={18} /><span><b>{gym.name}, {gym.min} min{x.km > 0 ? ' after the run' : ''}</b><small>Open Gym to see the exercises</small></span></a>}
       </div></div>}
     {choices && <div className="swap"><b>Run it another way</b><div className="chips">{choices.map(id => <button type="button" key={id} aria-pressed={id === w.id} onClick={() => pick(id)}>{INFO[id].name}</button>)}</div></div>}
   </Card>
@@ -74,6 +78,7 @@ function Result({ d, id, ceil }: { d: string; id: WorkId; ceil: number }) {
 
 /** The week in a coach's words, with its place in the four-week cycle. */
 export function WeekBrief({ sum, all, onWeek }: { sum: WeekSum; all: WeekSum[]; onWeek: (w: string) => void }) {
+  const of = useGymDay(), gyms = sum.week.sessions.map(x => of(x.d)).filter(v => v != null)
   const { state, runs, data, today } = useApp(), s = state.settings, f = weekFocus(sum), w = sum.week, end = addDays(w.start, 6), did = kmBetween(runs, w.start, end)
   const from = sum.i === 0 ? 0 : sum.i - sum.turn + 1, block = all.slice(from, sum.i === 0 ? 1 : from + 4), top = Math.max(1, ...block.map(b => b.km)), strength = w.sessions.filter(x => extraOn(w, x.d, s)?.name.startsWith('Strength')).length
   const nights = data.days.filter(d => d.d >= w.start && d.d <= end && d.sleep), slept = nights.reduce((n, d) => n + d.sleep!, 0) / nights.length
@@ -87,6 +92,7 @@ export function WeekBrief({ sum, all, onWeek }: { sum: WeekSum; all: WeekSum[]; 
       {row('Longest run', `${km(sum.long)} km`, sum.km ? `${Math.round((sum.long / sum.km) * 100)}% of the week` : undefined)}
       {row('Easy running', `${Math.round(sum.easy * 100)}%`, 'of the time', 'Easy running\nShare of the planned time at or under your ceiling')}
       {row('Training load', int(sum.load), undefined, 'Training load\nMinutes times effort (TRIMP), the same number as in Statistics')}
+      {gyms.length > 0 && row('Gym', `${gyms.length} ${gyms.length === 1 ? 'workout' : 'workouts'}`, gyms.map(v => `${v.name} ${DAYS[weekday(v.d)]}`).join(', '))}
       {s.extras !== false && strength > 0 && row('Strength', `${strength} × 15 min`, 'at home')}
     </dl>
     <p className="aid"><Moon size={18} /><span>{nights.length > 2 && w.start <= today ? `You slept ${Math.floor(slept / 3600)} h ${String(Math.round((slept % 3600) / 60)).padStart(2, '0')} min a night. ` : ''}Aim for seven hours or more{s.sleepGoal < 7 ? `. Your goal is set to ${s.sleepGoal} hours` : ''}.</span></p>
@@ -116,7 +122,7 @@ export function RaceSheet({ race, onClose }: { race?: RaceDay; onClose: () => vo
     const p = structuredClone(without); p.races = [...(p.races ?? []), { d, name: name.trim() || 'My race', km: dist, ...(sec ? { goal: sec } : {}), added: race?.added ?? today }]
     delete p.overrides[d]; if (p.frozen) delete p.frozen[d]
     const lost = buildPlan(s, without, runs, today).total - buildPlan(s, p, runs, today).total, after = addDays(d, 15)
-    if (make && lost >= 1 && after <= y1) p.spreads.push({ ...spreadFor(lost, s, after), race: d })
+    if (make && !p.climb && lost >= 1 && after <= y1) p.spreads.push({ ...spreadFor(lost, s, after), race: d })
     return p
   }, [d, dist, sec, name, make]) // eslint-disable-line
   const after = useMemo(() => buildPlan(s, next, runs, today), [next]) // eslint-disable-line
@@ -128,7 +134,7 @@ export function RaceSheet({ race, onClose }: { race?: RaceDay; onClose: () => vo
     <div className="field col"><b>Distance</b><div className="chips">{DIST.map(([n, v]) => <button type="button" key={n} aria-pressed={v === dist} onClick={() => setDist(v)}>{n}</button>)}</div><Stepper label="race distance" value={dist} onChange={setDist} step={0.5} min={1} max={100} unit="km" /></div>
     <Calendar from={d} min={min} max={y1} onPick={setD} /><p className="range">{dayLong(d)}, {Math.max(0, Math.floor(diffDays(today, d) / 7))} weeks from now</p>
     <label className="field col"><b>Goal time, if you have one</b><input className="input" inputMode="numeric" placeholder={est ? clock(est) : '1:00:00'} value={goal} onChange={e => setGoal(e.target.value)} aria-invalid={bad} /><small>{bad ? 'Write it like 58:30 or 2:05:00' : sec ? `${pace(sec / dist)} per km${est ? `. Today you could run about ${clock(est)}` : ''}` : est ? `Today you could run about ${clock(est)}. An estimate from your recent runs` : 'Needs a few recent runs for an estimate'}</small></label>
-    <div className="field"><div><b>Make up the lost distance later</b><small>Spread thinly, from two weeks after the race</small></div><Switch label="Make up the lost distance later" on={make} onChange={setMake} /></div>
+    {!state.plan.climb && <div className="field"><div><b>Make up the lost distance later</b><small>Spread thinly, from two weeks after the race</small></div><Switch label="Make up the lost distance later" on={make} onChange={setMake} /></div>}
     {taken && <p className="warnline"><WarningCircle />There is already a race on this day.</p>}
     {long < dist * 0.7 && <p className="warnline"><WarningCircle />Your longest planned run before it is only {km(long)} km. Get to about {km(Math.round(dist * 0.75))} km first: pick a later date or a shorter race, or raise your year target.</p>}
     <dl className="change"><div><dt>Longest run before the race</dt><dd><b>{km(long)} km</b></dd></div><div><dt>Race week</dt><dd><b>{km((after.weeks.find(v => v.start === weekStart(d))?.km ?? 0) - dist)} km + race</b></dd></div><div><dt>Year forecast</dt><dd>{int(fore(plan, state.plan))} km<b>{int(fore(after, next))} km</b></dd></div></dl>

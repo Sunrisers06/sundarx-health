@@ -6,6 +6,7 @@ import { addDays, DAYS, DAYS_LONG, short, weekday, weekStart } from '../../share
 import { buildPlan, KIND_NAME, outlook, type Session } from '../../shared/plan.ts'
 import { CHOICES, INFO, workout } from '../../shared/coach.ts'
 import { Profile, useCoach } from '../coach.tsx'
+import { gymOn, PART_NAME, swapGym } from '../../shared/gym.ts'
 import { useApp } from '../store.tsx'
 import { Btn, cx, Modal, Stepper, Switch } from '../ui.tsx'
 import { km } from '../format.ts'
@@ -33,6 +34,7 @@ export function DaySheet({ d, onClose }: { d: string; onClose: () => void }) {
   const next = useMemo(() => {
     const p = structuredClone(state.plan), dest = plan.byDate.get(to)
     if (to !== d && dest) { // the two days change places
+      swapGym(p, s, d, to)
       p.overrides[to] = { kind, km: off ? 0 : dist }
       p.overrides[d] = { kind: dest.kind, km: dest.km }
     } else p.overrides[d] = { kind, km: off ? 0 : dist }
@@ -58,12 +60,13 @@ export function DaySheet({ d, onClose }: { d: string; onClose: () => void }) {
   const guard = after.byDate.get(to)!.overGuard
   const save = (fn: () => void) => { fn(); onClose() }
   return <Modal title={dayLong(d)} onClose={onClose} foot={<>
-    {(state.plan.overrides[d] || state.plan.works?.[d]) && <Btn onClick={() => save(() => update('Back to the original plan', a => { delete a.plan.overrides[d]; if (a.plan.works) delete a.plan.works[d] }))}>Back to plan</Btn>}
+    {(state.plan.overrides[d] || state.plan.works?.[d] || state.plan.gyms?.[d]) && <Btn onClick={() => save(() => update('Back to the original plan', a => { delete a.plan.overrides[d]; if (a.plan.works) delete a.plan.works[d]; if (a.plan.gyms) delete a.plan.gyms[d] }))}>Back to plan</Btn>}
     <Btn kind="main" onClick={() => save(() => update(to !== d ? `Moved to ${dayLong(to)}` : off ? 'Day off saved' : 'Day changed', a => { a.plan = next }))}>Save day</Btn></>}>
     <div className="kinds" role="group" aria-label="What to do">{(['easy', 'long', 'test', 'tempo', 'off'] as Kind[]).map(k => { const I = KIND_ICON[k]; return <button type="button" key={k} aria-pressed={k === kind} className={KIND_HUE[k]} onClick={() => setKind(k)}><I />{KIND_NAME[k]}</button> })}</div>
+    {off && gymOn(s, state.plan, d) && <p className="small muted">{PART_NAME[gymOn(s, state.plan, d)!]} at the gym on this day.</p>}
     {!off && <div className="field"><div><b>Distance</b><small>About {w.min} min, {Math.round(w.lo)} to {Math.round(w.hi)} bpm</small></div><Stepper label="distance" value={dist} onChange={setDist} step={0.5} min={1} max={60} unit="km" /></div>}
     {ways && <div className="field col"><b>How to run it</b><div className="chips">{ways.map(k => <button type="button" key={k} aria-pressed={k === id} onClick={() => setPick(k)}>{INFO[k].name}</button>)}</div><Profile w={w} g={gear} /><small>{w.why}</small></div>}
-    {options.length > 1 && <div className="field col"><b>Day</b><div className="chips">{options.map(q => <button type="button" key={q} aria-pressed={q === to} onClick={() => setTo(q)}>{DAYS[weekday(q)]} {Number(q.slice(8))}</button>)}</div>{to !== d && <small>{KIND_NAME[plan.byDate.get(to)!.kind]} on {dayLong(to)} moves here instead.</small>}</div>}
+    {options.length > 1 && <div className="field col"><b>Day</b><div className="chips">{options.map(q => <button type="button" key={q} aria-pressed={q === to} onClick={() => setTo(q)}>{DAYS[weekday(q)]} {Number(q.slice(8))}</button>)}</div>{to !== d && <small>{(() => { const v = plan.byDate.get(to)!, g = gymOn(s, state.plan, to); return !v.km && g ? PART_NAME[g] : KIND_NAME[v.kind] })()} on {dayLong(to)} moves here instead.</small>}</div>}
     {to === d && x.km > (off ? 0 : dist) && !x.pre && <div className="field"><div><b>Share the rest this week</b><small>Adds {km(x.km - (off ? 0 : dist))} km to later runs, inside the safe limit</small></div><Switch label="Share the rest this week" on={share} onChange={setShare} /></div>}
     {guard && <p className="warnline"><Warning /> More than 10% beyond your longest run of the past 30 days. Distance past that limit earns no points.</p>}
     <dl className="change"><div><dt>This week</dt><dd>{km(wk(plan))} km<ArrowRight weight="bold" size={14} /><b>{km(wk(after))} km</b></dd></div><div><dt>Year forecast</dt><dd>{km(year(plan, state.plan))} km<ArrowRight weight="bold" size={14} /><b>{km(year(after, next))} km</b></dd></div></dl>

@@ -1,0 +1,6 @@
+/* the body map */
+.body { display: block; width: 100%; height: auto; overflow: visible } .body .skin { fill: var(--body) } .mus path { fill: var(--body2); transition: fill .3s, opacity .3s } .body.can .mus { cursor: pointer } .body.can .mus:hover path { filter: brightness(.93) }
+:root { --body: #e7ebf1; --body2: #d6dce5 } [data-theme='dark'] { --body: #36445c; --body2: #45556f }
+.mus.main path { fill: var(--coral-mark) } .mus.help path { fill: color-mix(in srgb, var(--coral-mark) 42%, var(--body)) } .mus.run path { fill: var(--green-mark) } .mus.mend path { fill: var(--aqua-mark) } .mus.rest path { fill: color-mix(in srgb, var(--aqua-mark) 38%, var(--body)) }
+.mus.dim path { opacity: .35 } .mus.on path { stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round }
+.bodymap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; justify-items: center } .bodymap figure { width: 100%; max-width: 172px } .bodymap figcaption { text-align: center; color: var(--muted); font-size: 13px; margin-top: 6px } .bodymap.small { gap: 2px }

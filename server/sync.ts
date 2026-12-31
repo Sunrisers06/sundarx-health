@@ -18,7 +18,7 @@ async function merge<T>(s: Store, prefix: string, items: T[], id: (x: T) => stri
   }
 }
 const saveActs = (s: Store, xs: Activity[]) => merge(s, 'acts_', xs, a => a.id, a => a.start.slice(0, 4))
-const saveDays = (s: Store, xs: Day[]) => merge(s, 'days_', xs, x => x.d, x => x.d.slice(0, 4))
+export const saveDays = (s: Store, xs: Day[]) => merge(s, 'days_', xs, x => x.d, x => x.d.slice(0, 4))
 
 /** Works for a few seconds, saves, and reports. The page calls again until it is done, so a page can show how far it is. */
 async function step(s: Store, today: string, fresh: number): Promise<Progress> {

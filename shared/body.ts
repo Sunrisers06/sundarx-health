@@ -5,9 +5,12 @@ import { quantile } from './recovery.ts'
 /* Health numbers of the Statistics page: every daily value Garmin gives, averaged per day, week, month or year. Pure functions. */
 export type BodyId = 'rhr' | 'hrMin' | 'hrMax' | 'hrv' | 'hrvHigh' | 'vo2' | 'fitAge' | 'stress' | 'stressMax' | 'calm' | 'low' | 'mid' | 'high' | 'bbMax' | 'bbMin' | 'bbUp' | 'bbDown' | 'resp' | 'respMin' | 'respMax' | 'spo2' | 'spo2Min' | 'kg'
   | 'sleep' | 'score' | 'deep' | 'rem' | 'light' | 'awake' | 'wakes' | 'bed' | 'up' | 'nap' | 'need' | 'sleepHr' | 'sleepStress' | 'sleepSpo2' | 'sleepResp'
+  | 'ready' | 'load' | 'loadLong' | 'ratio' | 'p5' | 'p10' | 'p21' | 'p42' | 'ltHr' | 'ltPace'
   | 'steps' | 'walked' | 'floors' | 'kAll' | 'kAct' | 'kRest' | 'im' | 'mod' | 'vig'
 export interface BodyMetric {
-  id: BodyId; group: 'body' | 'sleep' | 'move'; name: string; unit: string; fmt: 'int' | 'one' | 'time' | 'clock'
+  id: BodyId; group: 'body' | 'sleep' | 'move' | 'train'; name: string; unit: string
+  /** `race` = a time where less is better, `pace` = the same per kilometre. */
+  fmt: 'int' | 'one' | 'time' | 'clock' | 'race' | 'pace'
   get: (d: Day) => number | undefined
   /** Only known when the day is over, so today is left out. */
   whole?: boolean
@@ -16,7 +19,7 @@ export interface BodyMetric {
   tip: string
 }
 type Row = [BodyId, string, string, BodyMetric['fmt'], string, ((d: Day) => number | undefined)?]
-const make = (group: BodyMetric['group'], rows: Row[], whole: (id: BodyId) => boolean) => rows.map(([id, name, unit, fmt, tip, get]): BodyMetric => ({ id, group, name, unit, fmt, tip, get: get ?? (d => d[id as keyof Day] as number | undefined), whole: whole(id), rare: id === 'vo2' || id === 'fitAge' || id === 'kg' }))
+const make = (group: BodyMetric['group'], rows: Row[], whole: (id: BodyId) => boolean) => rows.map(([id, name, unit, fmt, tip, get]): BodyMetric => ({ id, group, name, unit, fmt, tip, get: get ?? (d => d[id as keyof Day] as number | undefined), whole: whole(id), rare: id === 'vo2' || id === 'fitAge' || id === 'kg' || id === 'ltHr' || id === 'ltPace' }))
 const both = (a?: number, b?: number, k = 1) => (a == null || b == null ? undefined : a + k * b)
 
 export const BODY: BodyMetric[] = [
@@ -50,6 +53,15 @@ export const BODY: BodyMetric[] = [
     ['kAll', 'Calories', 'kcal', 'int', 'Active and resting together', d => both(d.kRest, d.kAct)], ['kAct', 'Active calories', 'kcal', 'int', 'Used by moving'], ['kRest', 'Resting calories', 'kcal', 'int', 'Used by your body at rest'],
     ['im', 'Intensity minutes', 'min', 'int', 'Moderate minutes plus vigorous minutes twice, as Garmin counts them', d => both(d.mod, d.vig, 2)], ['mod', 'Moderate minutes', 'min', 'int', 'Such as brisk walking'], ['vig', 'Vigorous minutes', 'min', 'int', 'Such as running'],
   ], () => true),
+  ...make('train', [
+    ['ready', 'Training readiness', '', 'int', 'Garmin’s score for how ready you are to train, 1 to 100, when you wake up. Under 25 is poor, 25 to 49 low, 50 to 74 moderate, 75 and more high'],
+    ['load', 'Acute load', '', 'int', 'Garmin’s sum of the strain of your training in the last days. Newer days count more'], ['loadLong', 'Chronic load', '', 'int', 'The load you are used to from the last weeks'],
+    ['ratio', 'Load ratio', '', 'one', 'Acute load divided by chronic load. Garmin calls 0.8 to 1.4 optimal', d => (d.load == null || !d.loadLong ? undefined : d.load / d.loadLong)],
+    ['p5', '5 km', '', 'race', 'The time Garmin predicts for a race, from VO₂ max and your training'], ['p10', '10 km', '', 'race', 'The time Garmin predicts for a race, from VO₂ max and your training'],
+    ['p21', 'Half marathon', '', 'race', 'The time Garmin predicts. It expects the long runs a half marathon needs'], ['p42', 'Marathon', '', 'race', 'The time Garmin predicts. It expects the long runs a marathon needs'],
+    ['ltHr', 'Lactate threshold', 'bpm', 'int', 'The heart rate above which your muscles tire quickly, about what you can hold for an hour in a race. The watch estimates it from faster runs'],
+    ['ltPace', 'Threshold pace', '/km', 'pace', 'The pace at your lactate threshold'],
+  ], () => false),
 ]
 export const bodyOf = (id: BodyId) => BODY.find(m => m.id === id)!
 /** The value of a day. Today counts only for what is already final. */

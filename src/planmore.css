@@ -13,3 +13,4 @@
 .pmkey .k.green { background: var(--green) } .pmkey .k.blue { background: var(--blue) } .pmkey .k.yellow { background: var(--yellow) }
 @media (max-width: 760px) { .pmpick { grid-template-columns: 1fr } .pmweeks > div { grid-template-columns: 50px repeat(7, minmax(0, 1fr)) 34px; gap: 3px } .pmweeks .bk { font-size: 13px; border-radius: 8px } .pmweeks [role='rowheader'] { font-size: 13px } }
 .pmweeks .bk.green.soft { color: var(--ink) }
+.byhand > summary { cursor: pointer; font-weight: 600; padding: 12px 4px } .byhand > .card { margin-top: 6px }

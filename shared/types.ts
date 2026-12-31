@@ -37,6 +37,10 @@ export interface Day {
   nap?: number; need?: number; wakes?: number; bed?: number; up?: number // seconds, seconds, times, minutes from midnight of `d` (bed can be below zero)
   sleepHr?: number; sleepStress?: number; sleepResp?: number; sleepSpo2?: number
   fitAge?: number; fitBest?: number // fitness age and the one Garmin says you can reach
+  // Only from the Garmin export, see server/backup.ts
+  ready?: number; load?: number; loadLong?: number // training readiness 1 to 100, load of the last days, usual load of the last weeks
+  p5?: number; p10?: number; p21?: number; p42?: number // race times Garmin predicts, seconds
+  ltHr?: number; ltPace?: number // lactate threshold, bpm and seconds per km
 }
 
 /** One point every few seconds: seconds, bpm, metres/second, metres, altitude */
@@ -61,7 +65,8 @@ export interface Settings {
   year: number; yearTarget: number; monthKm: number[]
   offDays: number[]; longDay: number // 0 = Sunday
   sleepGoal: number; route: string
-  gym: boolean; gymDays: number[]
+  gym: boolean; gymDays: number[] // lower body first, then upper body
+  gymFrom?: string // first day with workouts in the plan
   extras?: boolean // strength and mobility in the plan, on unless false
   keyExpires: string; theme: 'light' | 'dark' | 'system'
   /** Blocks of the Today page in your order, and what you hid. */
@@ -78,19 +83,24 @@ export interface PlanEdits {
   races?: RaceDay[]
   /** Sessions you picked yourself, by date. */
   works?: Record<string, WorkId>
+  /** Workouts you moved or skipped, by date. */
+  gyms?: Record<string, GymPart | 'off'>
   /** Four weeks taken over from the MAF progress page, and the days they changed. */
   block?: { from: string; to: string; days: string[] }
   /** Long-run goal: grow to `km`, then run it every 1, 2 or 4 weeks. */
   big?: { km: number; every: 1 | 2 | 4; from: string }
   /** Fixed distances in place of a share of the year target: most runs, recovery runs and the longest long run. `was` = the year target before. */
   rhythm?: { main: number; easy: number; long: number; from: string; was?: number }
+  /** Grow to the year target from what you run now: no week more than 10% bigger. `was` = the plan before it. */
+  climb?: { from: string; was?: PlanEdits['rhythm'] }
   /** Surprise runs: one easy day a week or a month gets a small game. `more` = how often you asked for another, `open` = looked at early. */
   surprise?: { every: 'week' | 'month'; from: string; more?: Record<string, number>; open?: string[] }
 }
 /** Points and streak weeks already closed when a setting last changed. */
 export interface Bank { through: string; band: number; rest: number; sleep: number; tasks: number; weeks: Record<string, boolean>; goals: Record<number, number> }
+export type GymPart = 'lower' | 'upper'
 export interface GymSet { ex: string; reps: number; kg: number }
-export interface GymSession { id: string; d: string; name: string; sets: GymSet[] }
+export interface GymSession { id: string; d: string; name: string; sets: GymSet[]; part?: GymPart }
 export interface Treat { id: string; name: string; cost: number; icon: string }
 export interface Claim { id: string; name: string; cost: number; d: string }
 /** A monthly challenge you joined, with its goal as it stood that day. */

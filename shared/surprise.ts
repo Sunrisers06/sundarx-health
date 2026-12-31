@@ -1,4 +1,4 @@
-import type { Override, PlanEdits, WorkId } from './types.ts'
+import type { GymPart, Override, PlanEdits, WorkId } from './types.ts'
 import { addDays, diffDays, iso, monthOf, weekStart } from './dates.ts'
 import type { Plan, Session } from './plan.ts'
 
@@ -41,17 +41,17 @@ export const isOpen = (edits: PlanEdits, d: string, today: string) => d <= today
 /* ---- a busy week ---- */
 
 export interface Moved { d: string; to: string | null; kind: Session['kind']; km: number }
-export interface Fit { set: Record<string, Override>; works: Record<string, WorkId | undefined>; moved: Moved[]; before: number; after: number }
+export interface Fit { set: Record<string, Override>; works: Record<string, WorkId | undefined>; moved: Moved[]; gyms: Record<string, GymPart | 'off'>; gymMoved: { d: string; to: string | null; part: GymPart }[]; before: number; after: number }
 const WEIGHT: Partial<Record<Session['kind'], number>> = { long: 4, test: 3, tempo: 2, easy: 1 }, KEY = (k?: string) => k === 'long' || k === 'test' || k === 'tempo' || k === 'race'
 /** Fits one week around the days you cannot run. Runs move to free days, the important ones first; what does not fit is left out,
  *  not squeezed in. `shorter` takes a quarter off the easy and long runs that stay. Days behind you, races and pauses are not touched. */
-export function fitWeek(plan: Plan, edits: PlanEdits, start: string, busy: Set<string>, today: string, done: (d: string) => boolean, shorter = false): Fit {
+export function fitWeek(plan: Plan, edits: PlanEdits, start: string, busy: Set<string>, today: string, done: (d: string) => boolean, shorter = false, gym: (d: string) => GymPart | null = () => null): Fit {
   const all = plan.weeks.find(w => w.start === weekStart(start))?.sessions ?? [], free = (x: Session) => x.d >= today && !x.paused && x.kind !== 'race' && !done(x.d)
   const now = new Map(all.map(x => [x.d, { kind: x.kind, km: x.km, from: x.d }])), moved: Moved[] = [], open = new Set(all.filter(free).map(x => x.d))
   const gap = (d: string, key: boolean) => { let s = 0; for (const [q, x] of now) if (q !== d && x.km > 0) { const n = Math.abs(diffDays(q, d)); s += 1 / n ** 2; if (n === 1 && key && KEY(x.kind)) s += 3 } return s }
   for (const x of all.filter(q => open.has(q.d) && busy.has(q.d) && q.km > 0).sort((a, b) => (WEIGHT[b.kind] ?? 0) - (WEIGHT[a.kind] ?? 0) || a.d.localeCompare(b.d))) {
     const mine = now.get(x.d)!; now.set(x.d, { kind: 'off', km: 0, from: x.d })
-    const can = [...open].filter(d => !busy.has(d)), rest = can.filter(d => !now.get(d)!.km).sort((a, b) => gap(a, KEY(x.kind)) - gap(b, KEY(x.kind)) || Math.abs(diffDays(a, x.d)) - Math.abs(diffDays(b, x.d)))[0]
+    const can = [...open].filter(d => !busy.has(d)), rest = can.filter(d => !now.get(d)!.km).sort((a, b) => Number(!!gym(a)) - Number(!!gym(b)) || gap(a, KEY(x.kind)) - gap(b, KEY(x.kind)) || Math.abs(diffDays(a, x.d)) - Math.abs(diffDays(b, x.d)))[0]
     // Without a free day an important run takes the place of the shortest easy one.
     const to = rest ?? (KEY(x.kind) ? can.filter(d => now.get(d)!.kind === 'easy').sort((a, b) => now.get(a)!.km - now.get(b)!.km)[0] : undefined)
     if (to && !rest) { const y = now.get(to)!, i = moved.findIndex(m => m.d === y.from); if (i >= 0) moved[i].to = null; else moved.push({ d: y.from, to: null, kind: y.kind, km: y.km }) }
@@ -59,7 +59,15 @@ export function fitWeek(plan: Plan, edits: PlanEdits, start: string, busy: Set<s
     moved.push({ d: x.d, to: to ?? null, kind: x.kind, km: x.km })
   }
   if (shorter) for (const d of open) { const x = now.get(d)!; if (x.km > 2 && x.kind !== 'test') now.set(d, { ...x, km: Math.max(2, Math.round(x.km * 1.5) / 2), kind: x.kind === 'tempo' ? 'easy' : x.kind }) }
+  // A workout on a busy day goes to the nearest free day without a run. Legs never on the day before an important run.
+  const gyms: Fit['gyms'] = {}, gymMoved: Fit['gymMoved'] = [], has = (d: string) => { const g = gyms[d] ?? gym(d); return g === 'off' ? null : g }
+  for (const d of [...open].filter(q => busy.has(q))) {
+    const part = has(d); if (!part) continue
+    const to = [...open].filter(q => !busy.has(q) && !now.get(q)!.km && !has(q) && !(part === 'lower' && KEY(now.get(addDays(q, 1))?.kind ?? 'off'))).sort((a, b) => Math.abs(diffDays(a, d)) - Math.abs(diffDays(b, d)))[0]
+    gyms[d] = 'off'; if (to) gyms[to] = part
+    gymMoved.push({ d, to: to ?? null, part })
+  }
   const set: Fit['set'] = {}, works: Fit['works'] = {}
   for (const x of all) { const n = now.get(x.d)!; if (open.has(x.d) && (n.from !== x.d || n.km !== x.km || n.kind !== x.kind)) { set[x.d] = { kind: n.kind, km: n.km }; works[x.d] = n.km && n.kind === plan.byDate.get(n.from)?.kind ? edits.works?.[n.from] : undefined } }
-  return { set, works, moved, before: all.reduce((n, x) => n + (x.paused ? 0 : x.km), 0), after: all.reduce((n, x) => n + (x.paused ? 0 : now.get(x.d)!.km), 0) }
+  return { set, works, moved, gyms, gymMoved, before: all.reduce((n, x) => n + (x.paused ? 0 : x.km), 0), after: all.reduce((n, x) => n + (x.paused ? 0 : now.get(x.d)!.km), 0) }
 }
