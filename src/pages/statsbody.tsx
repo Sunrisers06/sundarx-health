@@ -98,7 +98,7 @@ export function SleepTab({ bar }: { bar: Bar }) {
   const met = nights.filter(d => d.sleep! >= goal * 3600).length, all = diffDays(l.from, l.today) + 1
   return <>{bar(l.pick)}<div className="stg">
     <div className="sttiles"><Latest id="sleep" name="Latest night" /><Latest id="score" /><Latest id="bed" /><Latest id="up" /><Latest id="deep" /><Latest id="rem" />
-      <Tile name="Nights recorded" value={int(nights.length)} unit={`of ${int(all)}`} word={`${Math.round((nights.length / all) * 100)}% of this period`} tip={'Nights recorded\nNights in this period that your watch measured'} />
+      <Tile name="Nights recorded" value={int(nights.length)} unit={`of ${int(all)}`} word={`${Math.round((nights.length / all) * 100)}% of this period`} tip={'Nights recorded\nNights in this period with a sleep time, from your watch or added by you'} />
       <Tile name="Nights at your goal" value={int(met)} word={nights.length ? `${Math.round((met / nights.length) * 100)}% of recorded nights` : ''} tip={`Nights at your goal\n${goal} hours or more. Change the goal in Settings`} /></div>
     <Parts l={l} title="Sleep and its stages" className="" total="sleep" aim={goal} aimName={`Goal ${goal} h`} of={[['deep', 'blue', 'Deep'], ['rem', 'pink', 'REM'], ['light', 'aqua', 'Light']]} />
     <Lines l={l} of={[['score', 'coral']]} /><Lines l={l} title="Bedtime and waking" of={[['bed', 'blue', 'Fell asleep'], ['up', 'yellow', 'Woke up']]} />

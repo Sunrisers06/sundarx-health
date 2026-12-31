@@ -5,15 +5,17 @@ import { localToday } from '../shared/dates.ts'
 import { buildPlan, type Plan } from '../shared/plan.ts'
 import { ceilingOf, runsOf } from '../shared/maf.ts'
 import { sampleData, sampleShape, sampleStream } from '../shared/sample.ts'
-import type { Activity } from '../shared/types.ts'
+import type { Activity, Day } from '../shared/types.ts'
 import type { Ctx } from '../shared/game.ts'
 import { challengeMonth, challenges, join } from '../shared/challenges.ts'
+import { withSleep } from '../shared/track.ts'
 import { settle } from '../shared/settle.ts'
 import { api, ApiError, type Config, type SyncStep } from './api.ts'
 
 export interface Toast { id: number; text: string; undo?: boolean; bad?: boolean }
 export interface App {
-  mode: Config['mode']; data: AppData; state: AppState; plan: Plan; ctx: Ctx; today: string; runs: Activity[]; ceil: number
+  /** `data.days` holds the sleep you wrote down too. `watch` is the days as Garmin sent them. */
+  mode: Config['mode']; data: AppData; watch: Day[]; state: AppState; plan: Plan; ctx: Ctx; today: string; runs: Activity[]; ceil: number
   update: (label: string, f: (s: AppState) => void) => void
   undo: () => void; canUndo: boolean
   sync: () => void; syncing: SyncStep | null; error: string | null
@@ -33,12 +35,13 @@ const KEY = 'maf-year-sample'
 
 export function Provider({ mode, signOut, children, loading }: { mode: Config['mode']; signOut?: () => void; children: ReactNode; loading: (error: string | null, retry: () => void) => ReactNode }) {
   const [today, setToday] = useState(localToday)
-  const [data, setData] = useState<AppData | null>(null)
+  const [raw, setData] = useState<AppData | null>(null)
   const [state, setState] = useState<AppState>(defaultState)
   const [error, setError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState<SyncStep | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [history, setHistory] = useState<AppState[]>([])
+  const data = useMemo(() => raw && { ...raw, days: withSleep(raw.days, state.sleeps) }, [raw, state.sleeps])
   const latest = useRef(state), saving = useRef<Promise<void>>(Promise.resolve()), busy = useRef(false), tid = useRef(0)
   latest.current = state
   const view = useRef<Ctx | null>(null)
@@ -151,5 +154,5 @@ export function Provider({ mode, signOut, children, loading }: { mode: Config['m
   const getTrack = useCallback(async (id: number) => { if (mode !== 'sample') return api.shape(id); const a = runs.find(r => r.id === id)!; return { ...sampleStream(id, a.km, a.hr!), shape: sampleShape(id) } }, [mode, runs])
 
   if (!data) return <>{loading(error, start)}</>
-  return <C.Provider value={{ mode, data, state, plan, ctx, today, runs, ceil: ceilingOf(state.settings), update, undo, canUndo: history.length > 0, sync, syncing, error, toast, say: text => notify({ text }), dismiss: () => setToast(null), getStream, getTrack, signOut }}>{children}</C.Provider>
+  return <C.Provider value={{ mode, data, watch: raw!.days, state, plan, ctx, today, runs, ceil: ceilingOf(state.settings), update, undo, canUndo: history.length > 0, sync, syncing, error, toast, say: text => notify({ text }), dismiss: () => setToast(null), getStream, getTrack, signOut }}>{children}</C.Provider>
 }

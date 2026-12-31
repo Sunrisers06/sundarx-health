@@ -44,7 +44,7 @@ export const BODY: BodyMetric[] = [
   ...make('sleep', [
     ['sleep', 'Sleep', 'h', 'time', 'Time asleep, without the time awake'], ['score', 'Sleep score', '', 'int', 'Garmin’s score for the night, 0 to 100'],
     ['deep', 'Deep sleep', 'h', 'time', 'Repairs the body, mostly early in the night'], ['rem', 'REM sleep', 'h', 'time', 'Dreaming, learning and mood, mostly late in the night'], ['light', 'Light sleep', 'h', 'time', 'The rest of the night'], ['awake', 'Awake', 'h', 'time', 'Time awake between falling asleep and getting up'],
-    ['wakes', 'Times awake', '', 'one', 'How often you woke up'], ['bed', 'Fell asleep', '', 'clock', 'When the watch saw you fall asleep'], ['up', 'Woke up', '', 'clock', 'When the watch saw you wake up'],
+    ['wakes', 'Times awake', '', 'one', 'How often you woke up'], ['bed', 'Fell asleep', '', 'clock', 'From your watch, or the time you added'], ['up', 'Woke up', '', 'clock', 'From your watch, or the time you added'],
     ['need', 'Sleep need', 'h', 'time', 'What Garmin worked out that you needed'], ['nap', 'Naps', 'h', 'time', 'Sleep in the day, on days with a nap'],
     ['sleepHr', 'Heart rate asleep', 'bpm', 'int', 'Average of the night'], ['sleepStress', 'Stress asleep', '', 'int', 'Average of the night. Under 16 is good'], ['sleepResp', 'Breathing asleep', 'per min', 'int', 'Average of the night'], ['sleepSpo2', 'Blood oxygen asleep', '%', 'int', 'Average of the night'],
   ], () => false),

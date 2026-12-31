@@ -24,6 +24,7 @@ import { ScoresCard } from '../scores.tsx'
 import { YearMap } from '../yearmap.tsx'
 import { WeekCard } from './review.tsx'
 import { WeightCard } from './tracking.tsx'
+import { SleepSheet } from '../sleepadd.tsx'
 import { GymToday, useGymDay } from '../gymday.tsx'
 import { dayLong, DaySheet, KIND_HUE, KIND_ICON } from './shared.tsx'
 
@@ -71,15 +72,16 @@ function Health({ d, days }: { d: string; days: Day[] }) {
   const mean = (k: DayKey) => { const v = range(addDays(d, -7), addDays(d, -1)).map(q => by.get(q)?.[k]).filter((n): n is number => n != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null }, avg = mean('steps')
   const cards = [
     { id: 'steps', name: 'Steps', icon: Footprints, hue: 'green', v: x?.steps != null ? int(x.steps) : null, u: '', sub: live ? 'so far today' : avg ? `average ${int(avg)}` : '', viz: <Bars days={seq('steps')} hue="green" max={top('steps')} /> },
-    { id: 'sleep', name: 'Sleep', icon: Bed, hue: 'pink', v: x?.sleep ? hm(x.sleep) : null, u: '', sub: x?.score ? `sleep score ${x.score}` : '', viz: <Bars days={seq('sleep')} hue="pink" max={top('sleep')} /> },
+    { id: 'sleep', name: 'Sleep', icon: Bed, hue: 'pink', v: x?.sleep ? hm(x.sleep) : null, u: '', sub: x?.own ? 'added by you' : x?.score ? `sleep score ${x.score}` : '', viz: <Bars days={seq('sleep')} hue="pink" max={top('sleep')} /> },
     { id: 'battery', name: 'Body Battery', icon: BatteryMedium, hue: 'blue', v: x?.bbMax != null ? int(x.bbMax) : null, u: '', sub: x?.bbMin != null ? `lowest ${x.bbMin}` : '', viz: <Bars days={seq('bbMax', 'bbMin')} hue="blue" max={100} /> },
     { id: 'stress', name: 'Stress', icon: WaveSine, hue: 'yellow', v: x?.stress ? int(x.stress) : null, u: '', sub: x?.stress ? stressWord(x.stress) : '', viz: <Bars days={seq('stress')} hue="yellow" max={100} /> },
     { id: 'rhr', name: 'Resting heart rate', icon: Heartbeat, hue: 'coral', v: x?.rhr ? int(x.rhr) : null, u: 'bpm', sub: usual('rhr', ''), viz: <Spark values={two.map(q => by.get(q)?.rhr ?? null)} hue="coral" /> },
     { id: 'hrv', name: 'HRV', icon: Pulse, hue: 'aqua', v: x?.hrv ? int(x.hrv) : null, u: 'ms', sub: usual('hrv', ''), viz: <Spark values={two.map(q => by.get(q)?.hrv ?? null)} hue="aqua" /> },
   ].filter(x => !off.has(x.id))
+  const [add, setAdd] = useState(false), gap = (c: { id: string; v: string | null }) => c.id === 'sleep' && !c.v
   if (!cards.length) return null
   if (days[0] && d < days[0].d) return <Card title="Health"><p className="muted">Your health history in this app starts on {longDate(days[0].d)}. Activities go back further.</p></Card>
-  return <div className="stats daystats">{cards.map(c => <button type="button" key={c.name} className="card stat" onClick={() => go('health')} aria-label={`${c.name}: ${c.v ?? 'not recorded'} ${c.v ? c.u : ''}. Open Health`}><span className="stat-h"><span className={cx('blob', c.hue)}><c.icon /></span>{c.name}</span><span className="stat-b"><span><b>{c.v ?? '—'}{c.v && c.u && <small>{c.u}</small>}</b><i>{c.v ? c.sub : 'not recorded'}</i></span>{c.viz}</span></button>)}</div>
+  return <div className="stats daystats">{add && <SleepSheet d={d} onClose={() => setAdd(false)} />}{cards.map(c => <button type="button" key={c.name} className="card stat" onClick={() => (gap(c) ? setAdd(true) : go('health'))} aria-label={`${c.name}: ${c.v ?? 'not recorded'} ${c.v ? c.u : ''}. ${gap(c) ? 'Add it yourself' : 'Open Health'}`}><span className="stat-h"><span className={cx('blob', c.hue)}><c.icon /></span>{c.name}</span><span className="stat-b"><span><b>{c.v ?? '—'}{c.v && c.u && <small>{c.u}</small>}</b><i>{c.v ? c.sub : gap(c) ? 'tap to add' : 'not recorded'}</i></span>{c.viz}</span></button>)}</div>
 }
 
 /** One day at a time, like the day view in Garmin Connect. The address holds the day, so the browser's Back button works too. */

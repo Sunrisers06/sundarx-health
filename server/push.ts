@@ -2,6 +2,7 @@ import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdf
 import { buildPlan } from '../shared/plan.ts'
 import { runsOf } from '../shared/maf.ts'
 import { clockIn, due, evening, morning, type Kind, type Message } from '../shared/remind.ts'
+import { withSleep } from '../shared/track.ts'
 import { load, readState } from '../shared/data.ts'
 import { devices, dropDevice, type Device } from '../shared/devices.ts'
 import type { Store } from '../shared/store.ts'
@@ -77,7 +78,7 @@ export async function remind(s: Store, now = new Date(), fetcher: typeof fetch =
   const state = await readState(s); if (!state.settings.remind) return []
   const at = clockIn(tz, now), log = (await s.get<Partial<Record<Kind, string>>>('pushsent')) ?? {}, kinds = due(state.settings.remind, at, log), out: Kind[] = []
   if (!kinds.length) return out
-  const data = await load(s), c = { acts: data.activities, days: data.days, state, today: at.day, plan: buildPlan(state.settings, state.plan, runsOf(data.activities), at.day) }
+  const data = await load(s), c = { acts: data.activities, days: withSleep(data.days, state.sleeps), state, today: at.day, plan: buildPlan(state.settings, state.plan, runsOf(data.activities), at.day) }
   for (const k of kinds) {
     const m = k === 'morning' ? morning(c) : evening(c), r = m && await send(s, m, fetcher)
     if (r && !r.sent && r.failed) continue // tried again a minute later, for two hours

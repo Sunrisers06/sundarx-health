@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity, Day } from '../shared/types.ts'
 import { addDays, range } from '../shared/dates.ts'
-import { goalRange, planAt, reachOn, shoeOf, shoeUse, sleepHabit, tooFast, wearAgain, wearFrom, wearStop, weighed, weightRate } from '../shared/track.ts'
+import { goalRange, planAt, reachOn, shoeOf, shoeUse, sleepHabit, sleepOf, sleepWrong, tooFast, wearAgain, wearFrom, wearStop, weighed, weightRate, withSleep, type Slept } from '../shared/track.ts'
 
 const run = (id: number, d: string, km = 5) => ({ id, name: 'Run', sport: 'run', typeKey: 'running', start: `${d} 07:00:00`, km, sec: 1800 }) as Activity
 const A = { id: 'a', name: 'A', start: 100, limit: 600 }, B = { id: 'b', name: 'B', start: 0, limit: 500 }
@@ -52,4 +52,28 @@ describe('sleep habit', () => {
   it('shows five whole weeks and the days still ahead', () => { const h = sleepHabit([], 7, today); expect(h.nights.length).toBe(35); expect(h.nights[0].d).toBe('2026-11-30'); expect(h.nights.filter(n => n.state === 'ahead').length).toBe(4); expect(h).toMatchObject({ got: 0, good: 0, row: 0, week: 0, of: 3 }) })
   it('counts nights in a row, also before today is synced', () => { expect(sleepHabit(nights(range('2026-12-27', '2026-12-30')), 7, today).row).toBe(4); expect(sleepHabit(nights(range('2026-12-27', '2026-12-29')), 7, today).row).toBe(3); expect(sleepHabit(nights(['2026-12-28']), 7, today).row).toBe(0) })
   it('tells good from short nights', () => { const h = sleepHabit([...nights(['2026-12-29']), ...nights(['2026-12-30'], 5)], 7, today); expect(h).toMatchObject({ got: 2, good: 1, week: 2 }); expect(h.nights.at(-5)!.state).toBe('short') })
+})
+
+describe('sleep you add yourself', () => {
+  const d = '2026-12-30', H = 3600, add = (from: string, to: string, more: Partial<Slept> = {}): Slept => ({ ...sleepOf(more.d ?? d, from, to)!, id: from, ...more })
+  const night: Day = { d, sleep: 7 * H, bed: -60, up: 390, deep: H, light: 4 * H, rem: 2 * H, awake: 1800, score: 80, hrv: 60, steps: 9000 }
+  it('reads times by day and across midnight', () => {
+    expect(sleepOf(d, '09:00', '15:30')).toEqual({ d, bed: 540, up: 930 }); expect(sleepOf(d, '23:15', '06:00')).toEqual({ d, bed: -45, up: 360 }); expect(sleepOf(d, '', '06:00')).toBeNull()
+  })
+  it('fills a day without sleep, also one the watch never sent, in order', () => {
+    const out = withSleep([{ d: '2026-12-29', steps: 1 }, { d: '2026-12-31', steps: 3 }], [add('09:00', '15:00'), add('10:00', '14:00', { d: '2026-12-29' })])
+    expect(out.map(x => [x.d, x.sleep, x.own])).toEqual([['2026-12-29', 4 * H, true], [d, 6 * H, true], ['2026-12-31', undefined, undefined]]); expect(out[0].steps).toBe(1)
+  })
+  it('adds up split sleep and keeps the times of the longest', () => expect(withSleep([], [add('08:00', '12:00'), add('18:00', '20:00')])[0]).toEqual({ d, sleep: 6 * H, bed: 480, up: 720, own: true }))
+  it('adds sleep at another time to the watch and keeps its score', () => expect(withSleep([night], [add('14:00', '16:00')])[0]).toEqual({ ...night, sleep: 9 * H, own: true }))
+  it('gives way when the watch has the same sleep after all', () => expect(withSleep([night], [add('22:00', '07:00')])[0]).toEqual(night))
+  it('replaces the watch when you chose your time, without its score and stages', () => expect(withSleep([night], [add('22:00', '07:00', { over: true })])[0]).toEqual({ d, hrv: 60, steps: 9000, sleep: 9 * H, bed: -120, up: 420, own: true }))
+  it('leaves the watch days as they are without your own sleep', () => { const days = [night]; expect(withSleep(days, undefined)).toBe(days); expect(withSleep(days, [])).toBe(days); withSleep(days, [add('14:00', '16:00')]); expect(days[0].sleep).toBe(7 * H) })
+  it('says why a time cannot be saved', () => {
+    const now = 12 * 60, ok = (t: ReturnType<typeof sleepOf>, mine: Slept[] = []) => sleepWrong(mine, t, d, now)
+    expect(ok(sleepOf(d, '05:00', '11:00'))).toBeNull(); expect(ok(null)).toMatch(/both/); expect(ok(sleepOf(d, '09:00', '15:00'))).toMatch(/ahead/); expect(ok(sleepOf(d, '09:00', '09:00'))).toMatch(/16 hours/)
+    expect(ok(sleepOf(d, '05:00', '11:00'), [add('10:00', '12:00')])).toMatch(/already/); expect(ok(sleepOf(d, '05:00', '10:00'), [add('10:00', '12:00')])).toBeNull()
+    expect(ok(sleepOf(d, '23:00', '06:00'), [add('22:00', '23:30', { d: '2026-12-29' })])).toMatch(/already/)
+  })
+  it('counts in the sleep habit and is marked', () => { const h = sleepHabit(withSleep([], [add('08:00', '15:30')]), 7, d); expect(h).toMatchObject({ got: 1, good: 1, row: 1 }); expect(h.nights.find(n => n.d === d)!.own).toBe(true) })
 })

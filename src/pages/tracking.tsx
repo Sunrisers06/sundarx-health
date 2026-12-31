@@ -10,6 +10,7 @@ import { Btn, Calendar, Card, cx, IconBtn, Modal, Stepper, Switch } from '../ui.
 import { Spark } from '../charts.tsx'
 import { dateLong, TimeChart, type Panel } from '../statcharts.tsx'
 import { int, km, uid } from '../format.ts'
+import { AddSleep, SleepSheet, SleptList } from '../sleepadd.tsx'
 import { PageHead } from '../head.tsx'
 import { go } from '../shell.tsx'
 
@@ -150,15 +151,17 @@ function GoalSheet({ onClose, onLog }: { onClose: () => void; onLog: () => void 
 
 /* ---- sleep ---- */
 function Sleep() {
-  const { data, state, today } = useApp(), goal = state.settings.sleepGoal, h = useMemo(() => sleepHabit(data.days, goal, today), [data.days, goal, today]), hm = (v: number) => { const m = Math.round(v * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` }
+  const [on, setOn] = useState<string | null>(null), { data, state, today } = useApp(), mine = [...(state.sleeps ?? [])].sort((a, b) => b.d.localeCompare(a.d) || b.bed - a.bed), goal = state.settings.sleepGoal, h = useMemo(() => sleepHabit(data.days, goal, today), [data.days, goal, today]), hm = (v: number) => { const m = Math.round(v * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` }
   const word = { good: 'at your goal', short: 'below your goal', none: 'not recorded', ahead: 'still to come' }
-  const line = h.got < 20 ? `${30 - h.got} of the last 30 nights are missing. Wear your watch in bed: with five nights a week, the app knows better when you need rest.` : h.good < h.got / 2 ? 'Most nights end below your goal. Going to bed half an hour earlier is the simplest change.' : h.row >= 7 ? `${h.row} nights in a row. Your recovery numbers are as good as they get.` : 'Good habit. Keep the watch on at night.'
-  return <Card title="Sleep habit" icon={<Moon />} className="habit" side={<span className="muted">goal {goal} h</span>}>
+  const line = h.got < 20 ? `${30 - h.got} of the last 30 nights are missing. Wear your watch in bed, or tap a day to add the time yourself. With five nights a week, the app knows better when you need rest.` : h.good < h.got / 2 ? 'Most nights end below your goal. Going to bed half an hour earlier is the simplest change.' : h.row >= 7 ? `${h.row} nights in a row. Your recovery numbers are as good as they get.` : 'Good habit. Keep the watch on at night.'
+  return <Card title="Sleep habit" icon={<Moon />} className="habit" side={<><span className="muted">goal {goal} h</span><AddSleep /></>}>
     <dl className="facts3"><div><dt>Recorded</dt><dd>{h.got}<small>of 30</small></dd></div><div><dt>In a row</dt><dd>{h.row}<small>{h.row === 1 ? 'night' : 'nights'}</small></dd></div><div><dt>This week</dt><dd>{h.week}<small>of {h.of}</small></dd></div><div><dt>At your goal</dt><dd>{h.good}<small>of {h.got}</small></dd></div></dl>
     <div className="nights" role="group" aria-label="Nights of the last five weeks, named by the morning you woke up">{[1, 2, 3, 4, 5, 6, 0].map(d => <span key={d} className="dow">{DAYS[d]}</span>)}
-      {h.nights.map(n => <i key={n.d} className={cx(n.state, n.d === today && 'now')} role="img" aria-label={`${DAYS[weekday(n.d)]} ${short(n.d)}: ${n.h ? `${hm(n.h)}, ` : ''}${word[n.state]}`} data-tip={n.state === 'ahead' ? undefined : `${n.h ? `${hm(n.h)} h` : 'Not recorded'}\nNight to ${DAYS[weekday(n.d)]} ${short(n.d)}${n.h ? `, ${word[n.state]}` : ''}`}>{n.h ? hm(n.h) : n.state === 'none' ? '–' : ''}</i>)}</div>
-    <ul className="legend inline"><li><u className="nk good" />At your goal</li><li><u className="nk short" />Below</li><li><u className="nk none" />Not recorded</li></ul>
+      {h.nights.map(n => <button type="button" key={n.d} disabled={n.state === 'ahead'} onClick={() => setOn(n.d)} className={cx(n.state, n.d === today && 'now', n.own && 'own')} aria-label={`${DAYS[weekday(n.d)]} ${short(n.d)}: ${n.h ? `${hm(n.h)}, ` : ''}${word[n.state]}${n.own ? ', added by you' : ''}. Add sleep`} data-tip={n.state === 'ahead' ? undefined : `${n.h ? `${hm(n.h)} h` : 'Not recorded'}\nNight to ${DAYS[weekday(n.d)]} ${short(n.d)}${n.h ? `, ${word[n.state]}` : ''}${n.own ? '\nAdded by you' : ''}`}>{n.h ? hm(n.h) : n.state === 'none' ? '–' : ''}</button>)}</div>
+    <ul className="legend inline"><li><u className="nk good" />At your goal</li><li><u className="nk short" />Below</li><li><u className="nk none" />Not recorded</li>{h.nights.some(n => n.own) && <li><u className="nk own" />Added by you</li>}</ul>
     <p className="aid"><Moon size={20} /><span>{line}</span></p>
+    {mine.length > 0 && <details className="readings"><summary>Sleep you added ({mine.length})</summary><SleptList list={mine.slice(0, 60)} days /></details>}
+    {on && <SleepSheet d={on} onClose={() => setOn(null)} />}
   </Card>
 }
 

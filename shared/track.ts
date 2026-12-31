@@ -49,10 +49,43 @@ export const planAt = (a: Aim, d: string): number | null => { const n = (diffDay
 export const tooFast = (rate: number | null, now: number | null) => rate != null && now != null && rate < -now * 0.01
 
 /* ---- sleep ---- */
-export interface SleepHabit { nights: { d: string; h: number | null; state: 'good' | 'short' | 'none' | 'ahead' }[]; got: number; good: number; row: number; week: number; of: number }
+export type Slept = NonNullable<AppState['sleeps']>[number]
+type Span = { bed: number; up: number }
+/** Do two sleeps of one day share time? A reading without times could be any part of the day, so it does. */
+export const meets = (a: Partial<Span>, b: Span) => a.bed == null || a.up == null || (a.bed < b.up && b.bed < a.up)
+/** Two clock times as one sleep that ended on day `d`. An end before the start means you fell asleep the day before. */
+export function sleepOf(d: string, from: string, to: string): ({ d: string } & Span) | null {
+  if (!/^\d\d:\d\d$/.test(from) || !/^\d\d:\d\d$/.test(to)) return null
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), a = min(from), up = min(to)
+  return { d, bed: a < up ? a : a - 1440, up }
+}
+/** Why a sleep cannot be saved, in words. `now` = minutes since midnight. */
+export function sleepWrong(mine: Slept[], t: ({ d: string } & Span) | null, today: string, now: number): string | null {
+  if (!t) return 'Fill in both times.'
+  if (t.d > today || (t.d === today && t.up > now)) return 'That time is still ahead. Pick the day you woke up.'
+  if (t.up - t.bed > 16 * 60) return 'That is more than 16 hours. Check both times.'
+  if (mine.some(x => { const by = diffDays(t.d, x.d) * 1440; return meets({ bed: x.bed + by, up: x.up + by }, t) })) return 'You already added sleep for this time.'
+  return null
+}
+/** The watch's days with your own sleep in them. Your time fills a day without sleep, is added when the watch slept at another time,
+ *  and gives way when the watch has the same time after all, unless you chose yours. */
+export function withSleep(days: Day[], mine: Slept[] | undefined): Day[] {
+  if (!mine?.length) return days
+  const by = new Map(days.map(x => [x.d, x]))
+  for (const [d, all] of Map.groupBy(mine, x => x.d)) {
+    const x = by.get(d) ?? { d }, over = all.some(m => m.over && meets(x, m)), watch = x.sleep && !over ? x : null, xs = watch ? all.filter(m => !meets(watch, m)) : all
+    if (!xs.length) continue
+    const sec = xs.reduce((n, m) => n + (m.up - m.bed) * 60, 0)
+    if (watch) { by.set(d, { ...x, sleep: x.sleep! + sec, own: true }); continue }
+    const { deep, light, rem, awake, score, wakes, ...rest } = x, main = xs.reduce((a, b) => (b.up - b.bed > a.up - a.bed ? b : a)) // stages and score belong to the sleep that is replaced
+    by.set(d, { ...rest, sleep: sec, bed: main.bed, up: main.up, own: true })
+  }
+  return [...by.values()].sort((a, b) => a.d.localeCompare(b.d))
+}
+export interface SleepHabit { nights: { d: string; own?: true; h: number | null; state: 'good' | 'short' | 'none' | 'ahead' }[]; got: number; good: number; row: number; week: number; of: number }
 /** Five calendar weeks of nights, named by the morning you woke up. `row` = recorded nights in a row until now. */
 export function sleepHabit(days: Day[], goal: number, today: string): SleepHabit {
-  const by = new Map(days.map(d => [d.d, d.sleep])), from = addDays(weekStart(today), -28), nights = range(from, addDays(from, 34)).map(d => { const v = by.get(d); return { d, h: v ? v / 3600 : null, state: d > today ? 'ahead' as const : !v ? 'none' as const : v >= goal * 3600 ? 'good' as const : 'short' as const } })
+  const mine = new Set(days.filter(d => d.own).map(d => d.d)), by = new Map(days.map(d => [d.d, d.sleep])), from = addDays(weekStart(today), -28), nights = range(from, addDays(from, 34)).map(d => { const v = by.get(d); return { d, ...(mine.has(d) ? { own: true as const } : {}), h: v ? v / 3600 : null, state: d > today ? 'ahead' as const : !v ? 'none' as const : v >= goal * 3600 ? 'good' as const : 'short' as const } })
   const past = range(addDays(today, -29), today).map(d => by.get(d)).filter(v => !!v), wk = nights.slice(28)
   let row = 0; for (let d = by.get(today) ? today : addDays(today, -1); by.get(d); d = addDays(d, -1)) row++
   return { nights, got: past.length, good: past.filter(v => v! >= goal * 3600).length, row, week: wk.filter(n => n.h).length, of: wk.filter(n => n.state !== 'ahead').length }

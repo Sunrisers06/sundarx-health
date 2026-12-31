@@ -25,6 +25,7 @@ export interface Form { power?: number; contact?: number; bounce?: number; ratio
 
 export interface Day {
   d: string
+  own?: true // some or all of the sleep was written down by you, see withSleep
   sleep?: number; deep?: number; light?: number; rem?: number; awake?: number; score?: number // seconds
   hrv?: number; rhr?: number; stress?: number; bbMax?: number; bbMin?: number; steps?: number; kg?: number; vo2?: number
   hrvHigh?: number // best five minutes of the night, ms
@@ -119,6 +120,8 @@ export interface AppState {
   /** Which pair you run in from a day on, and single runs in another pair. '' = no pair. */
   wear?: { d: string; id: string }[]; wore?: Record<string, string>
   weights?: { d: string; kg: number }[]
+  /** Sleep you wrote down, by the day you woke up. Minutes from that day's midnight, `bed` can be below zero. `over` = you chose it over the watch. */
+  sleeps?: { id: string; d: string; bed: number; up: number; over?: true }[]
   aim?: Aim
   /** Weeks you looked back on, by their Monday. */
   reviews?: Record<string, { d: string; yes: boolean }>
