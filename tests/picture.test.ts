@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { canBack } from '../src/backdrops.ts'
-import { backOf, caption, FORMATS, frameOf, hit, lead, nameOf, newLook, readLook, SIZE, spotOf, statsOf, stylesFor, tileOf } from '../src/picture.ts'
+import { backOf, caption, FORMATS, frameOf, hit, isHeic, lead, nameOf, newLook, readLook, SIZE, spotOf, statsOf, stylesFor, tileOf } from '../src/picture.ts'
 import { rowsOf, splitsOf } from '../src/art.ts'
 import type { Activity, Stream } from '../shared/types.ts'
 
 const act = (x: Partial<Activity>): Activity => ({ id: 1, name: 'x', sport: 'run', typeKey: 'running', start: '2027-01-01 07:00:00', km: 11.4, sec: 4590, hr: 134, elev: 9, ...x })
 const on = newLook().stats
 describe('day picture', () => {
+  it('knows a HEIC photo by its first bytes', async () => {
+    const file = (brand: string) => new Blob([new Uint8Array([0, 0, 0, 24]), `ftyp${brand}`, new Uint8Array(12)])
+    for (const b of ['heic', 'heix', 'mif1']) expect(await isHeic(file(b))).toBe(true)
+    expect(await isHeic(file('avif'))).toBe(false); expect(await isHeic(new Blob([new Uint8Array([255, 216, 255, 224])]))).toBe(false); expect(await isHeic(new Blob([]))).toBe(false)
+  })
   it('shows the numbers of the run', () => expect(statsOf(act({}), on, 143)).toEqual([['Distance', '11.40 km'], ['Time', '1:16:30'], ['Pace', '6:43/km'], ['Elev. gain', '9 m'], ['Avg HR', '134 bpm']]))
   it('uses speed for rides and calories for things without distance', () => {
     expect(statsOf(act({ sport: 'ride', km: 20.87, sec: 3613 }), on, 143)[2]).toEqual(['Speed', '20.8 km/h'])

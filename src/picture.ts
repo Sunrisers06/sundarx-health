@@ -332,9 +332,21 @@ export function readLook(x: unknown): Look {
   const tag = (o.tag as unknown) === false ? 'none' : one(o.tag, TAGS, n.tag)
   return { ...n, ...o, mix: num(o.mix, 0, 1, n.mix), blend: one(o.blend, BLENDS, n.blend), fx: one(o.fx, EFFECTS, n.fx), fxMix: num(o.fxMix, 0.1, 1, n.fxMix), tagText: typeof o.tagText === 'string' ? o.tagText.slice(0, 20) : n.tagText, artAt: at, artSize: num(o.artSize, 0.4, 1.6, 1), artSee: num(o.artSee, 0.2, 1, 1), tag, paint: one(o.paint, PAINTS, n.paint), colors: [hex(o.colors?.[0], n.colors[0]), hex(o.colors?.[1], n.colors[1])], style: one(o.style, STYLES, n.style), format: one(o.format, FORMATS, n.format), back: one(o.back, BACKS, n.back), filter: one(o.filter, FILTERS, n.filter), stats: Array.isArray(o.stats) ? o.stats : n.stats, tiles: Array.isArray(o.tiles) ? o.tiles : n.tiles }
 }
+/** HEIC and HEIF photos, as Samsung and Apple phones save them. Told by the first bytes, because the file type is often missing. */
+export async function isHeic(file: Blob) {
+  const s = String.fromCharCode(...new Uint8Array(await file.slice(4, 12).arrayBuffer()))
+  return s.startsWith('ftyp') && ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1'].includes(s.slice(4))
+}
+/** Most browsers cannot open HEIC. The decoder is large, so it is fetched only when such a photo is chosen. */
+async function openPhoto(file: Blob) {
+  try { return await createImageBitmap(file) } catch (e) {
+    if (!(await isHeic(file))) throw e
+    return (await import('heic-to')).heicTo({ blob: file, type: 'bitmap' })
+  }
+}
 /** Made smaller before it is kept. Drawing it again also drops the place and camera details inside the file. */
 export async function readPhoto(file: Blob) {
-  const full = await createImageBitmap(file), k = Math.min(1, 2200 / Math.max(full.width, full.height)), c = document.createElement('canvas')
+  const full = await openPhoto(file), k = Math.min(1, 2200 / Math.max(full.width, full.height)), c = document.createElement('canvas')
   c.width = Math.round(full.width * k); c.height = Math.round(full.height * k); c.getContext('2d')!.drawImage(full, 0, 0, c.width, c.height); full.close()
   return new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('empty'))), 'image/jpeg', 0.9))
 }

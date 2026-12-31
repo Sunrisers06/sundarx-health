@@ -79,7 +79,7 @@ export function DayPicture({ d, day, activities }: { d: string; day?: Day; activ
     if (!f) return
     setBusy(true)
     try { const b = await readPhoto(f); setPhoto(await createImageBitmap(b)); setBlob(b); edit({ zoom: 1, pan: { x: 0, y: 0 } }) }
-    catch { say('This photo could not be opened. Save it as JPG or PNG and try again.') }
+    catch { say('This photo could not be opened. Try again, or save it as JPG or PNG first.') }
     setBusy(false)
   }
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); void choose(e.dataTransfer.files[0]) }
@@ -128,7 +128,7 @@ export function DayPicture({ d, day, activities }: { d: string; day?: Day; activ
           <div className="field col"><b>Tag</b><Tabs label="Tag" value={look.tag} onChange={tag => edit({ tag })} options={TAGS.map(([k, name]): [Tag, string] => [k, k === 'own' ? look.tagText.trim() || name : name])} />{look.tag === 'own' && <input className="input" aria-label="Your tag" maxLength={20} placeholder={OWN_TAG} value={look.tagText} onChange={e => edit({ tagText: e.target.value })} />}</div>
           <div className="switches">{!['clean', 'poster', 'cutout', 'day', 'route', 'heart', 'ring', 'splits', 'watch', 'bib', 'cover', 'receipt', 'comic', 'board', 'dogtag'].includes(style) && <label><Switch label="Route shape" on={look.route} onChange={route => edit({ route })} />Route shape</label>}<label><Switch label="Date" on={look.date} onChange={date => edit({ date })} />Date</label></div></>}
         <div className="row pic-go">{canShare && <Btn kind="main" onClick={share}><ShareNetwork />Share</Btn>}<Btn onClick={copy}><Copy />Copy picture</Btn><Btn onClick={copyWords}><TextAa />Copy caption</Btn><Btn onClick={() => save('png')}><DownloadSimple />PNG</Btn><Btn onClick={() => save('jpg')} disabled={clear} data-tip={clear ? 'JPG cannot be see-through' : undefined}><DownloadSimple />JPG</Btn></div>
-        <input ref={file} type="file" accept="image/*" hidden aria-label="Photo" onChange={e => { void choose(e.target.files?.[0]); e.target.value = '' }} /><input ref={cam} type="file" accept="image/*" capture="environment" hidden aria-label="Camera" onChange={e => { void choose(e.target.files?.[0]); e.target.value = '' }} />
+        <input ref={file} type="file" accept="image/*,.heic,.heif" hidden aria-label="Photo" onChange={e => { void choose(e.target.files?.[0]); e.target.value = '' }} /><input ref={cam} type="file" accept="image/*" capture="environment" hidden aria-label="Camera" onChange={e => { void choose(e.target.files?.[0]); e.target.value = '' }} />
       </div></div>}
   </Card>
 }
