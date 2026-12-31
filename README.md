@@ -20,12 +20,14 @@ The app asks Garmin for new data each time you open or reload the page, and when
 
 - **Today:** a checked quote from an athlete, today's session, health numbers and a picture to share. After a run it shows your run score and asks how it felt. The sliders button lets you hide and move the blocks.
 - **MAF progress:** is your pace at the MAF heart rate getting faster, and what is missing. Goals in place and missed with twelve weeks at a glance, every fitness number of the watch against the weeks before and a year ago, the next four weeks worked out from what you really ran, pace over the years, time in and over the band with easy starts and drift, and every run judged.
+- **Your run distances:** in Plan, choose how far most runs, recovery runs and the long run are, for example 5, 3 and 7 to 8 km. The plan sets the days and the lighter weeks, and the year target follows.
 - **Longer long runs, surprise runs, busy days:** in Plan, let the long run grow to 10, 15 or 21 km and keep it weekly, every two weeks or monthly; let one easy run a week or a month become a small game; and tick the days you cannot run, so the week moves around them.
 - **Your scores:** three circles on the Today page for the past four weeks: fitness, VO₂ max and sleep.
 - **Review:** one page a week with what you planned and did, one thing to fix, and a change to next week you can accept or refuse.
 - **Tracking:** shoes and their distance, a weight goal, nights recorded, and pain you wrote down.
 - **Plan:** Week, Month, Season and Adjust. Each run has steps with minutes, heart rate and pace. Add a race and the weeks around it get lighter. Adjust also saves the plan as a calendar file, with an alarm before each run if you want one.
 - **Activities:** a map of the whole year, then runs, football, walks, rides and gym. Only runs count towards running targets.
+- **Statistics > Body, Sleep and Movement:** every daily number Garmin gives, for 30 days, 3 months, a year or all your years: resting heart rate, HRV, VO₂ max, fitness age, Body Battery, stress, breathing, blood oxygen, weight, sleep and its stages, bedtime, steps, floors, calories and intensity minutes. Table > Health has them all by day, week, month and year.
 - **Statistics > Routes:** routes you run often, first runs against the latest ones.
 - **Phone:** the main pages sit in a bar at the bottom. Once the app is online, "Add to Home Screen" gives it an icon.
 - **Look:** light, dark, or the same as your device, in Settings.
@@ -53,7 +55,7 @@ The logo is `public/sundarx-health.svg` and the icon is `public/icon.svg`.
 Two repositories work together:
 
 - **This one** has the code and shows the app on GitHub Pages. Before login there is only the login page.
-- **A private one**, with the same name and `-data` behind it, has your data. A job there reads Garmin once an hour, and each time you open the app or press the sync button.
+- **A private one**, with the same name and `-data` behind it, has your data. A job there reads Garmin once a day at 7:00 your time, and each time you open the app or press the sync button.
 
 Your computer keeps its own copy. It meets the private repository at every sync and after every change, so the plan, shoes and rewards are the same on the phone and on the computer.
 
@@ -62,7 +64,7 @@ Your computer keeps its own copy. It meets the private repository at every sync 
 1. **Garmin's terms:** check on the page where you made the key that you may use it in an online service.
 2. **This repository:** Settings > Pages > Source: **GitHub Actions**.
 3. **Make the second repository** on GitHub: the same name with `-data` behind it, **Private**, without a README.
-4. **On your computer:** `npm run online`. It puts the job and your data there. It refuses a public repository.
+4. **On your computer:** `npm run online`. It puts the job and your data there, and sets the daily time. It refuses a public repository.
 5. **In the second repository:** Settings > Secrets and variables > Actions > New repository secret, with the name `GARMIN_PERSONAL_API_KEY` and your Garmin key.
 6. **Make your login key:** press "Make a key on GitHub" on the login page. Choose **Only select repositories** and only the `-data` one. Permissions: Contents and Actions, both **Read and write**. Copy the key.
 7. **Log in** with it, once on each device. Let your password manager keep it.
@@ -72,14 +74,15 @@ Your computer keeps its own copy. It meets the private repository at every sync 
 - Anyone with your login key can read your data. If a phone gets lost, delete the key on GitHub: Settings > Developer settings > Fine-grained tokens.
 - The key works for a year at most. Then make a new one.
 - A sync online takes about a minute, because GitHub has to start the job.
-- GitHub gives private repositories 2,000 free minutes a month. The hourly job uses about 750, and each sync about one more.
+- GitHub gives private repositories 2,000 free minutes a month. The daily job uses about 30 to 60, and each sync about one more.
+- The daily job can start some minutes late, because GitHub runs it when it has room. Last night's sleep is in it only if your watch has synced with Garmin Connect by then. If your clocks change in summer or you move, run `npm run online` again to set the time.
 
 ## Reminders on your phone
 
 Turn them on in Settings > Reminders, on each device that should get them. A morning message has today's run, an evening one asks you to wear your watch, and Sunday evening says your review is ready.
 
 - **On your computer** they work while the app is running.
-- **On your phone** they come from the GitHub job, so up to an hour late. On an iPhone, first use Share > Add to Home Screen and open the app from there.
+- **On your phone** they come from the GitHub job, which runs once a day at about 7:00: a morning reminder set between 5:00 and 7:00 arrives then, an evening one comes only while the app runs on your computer. On an iPhone, first use Share > Add to Home Screen and open the app from there.
 
 The messages are encrypted on the way through Google, Apple, Mozilla or Microsoft, but they do show on your lock screen. The calendar file in Plan > Adjust can remind you too. Google Calendar may replace its alarm with your own default.
 
@@ -95,12 +98,15 @@ Make a new key on Garmin's site, replace it in `.env` and in the secrets of the 
 - **Recovery** is this app's own estimate from sleep, HRV and resting heart rate, not a Garmin score.
 - **Challenges:** a new set each month, in the style of Garmin Connect. They are this app's own: joining one here does not join it in Garmin Connect, and Garmin's own badges are not read.
 - **Day picture:** drawn in your browser: 23 styles (`src/picture.ts`, `src/art.ts`), 55 backgrounds (`src/backdrops.ts`, `src/scenery.ts`, `src/camo.ts`) and 11 effects (`src/effects.ts`), all made from shapes in code. A photo can be mixed with a background, and most styles can be moved, resized and made see-through. The title is the activity's name in Garmin unless you write one. The Garmin tag is plain text, not the official logo. Your own tag starts as `OWN_TAG` in `src/picture.ts`.
-- **Activities** lists every sport from the watch, football included. Targets, MAF numbers and Statistics still count runs only.
+- **Activities** lists every sport from the watch, football included. Targets, MAF numbers and the running tabs of Statistics still count runs only.
 - **Photos:** JPG, PNG, WebP and HEIC/HEIF, the format of Samsung and Apple phones. HEIC is opened in the browser with `heic-to` (LGPL-3.0), which is loaded only when it is needed. Your photo is kept only in the browser, never sent to the server. The app keeps the outline of a route, not its coordinates.
 - **Statistics** are worked out in `shared/stats.ts` with published formulas, in the style of Runalyze. Training load is Banister's TRIMP, fitness and fatigue are its 42 and 7 day averages. Effective VO2max, marathon shape and race times are rough estimates. Runs slower than 10:00 per km are left out of VO2max.
+- **Health numbers** in Statistics are Garmin's own values, averaged per day in `shared/body.ts`. A week needs 2 days with a reading, a month 5 and a year 20. Today is left out of what is only known at the end of the day, such as steps. Training readiness, training status, race predictions, endurance score, hill score and lactate threshold are not given to a personal key.
+- **Older health days** back to your first activity are read once, after the run files, twelve weeks at a time. If Garmin asks for a break, the app goes on from there the next time you open it after twenty minutes. Fitness age is read for every 14th day, and for each day you sync from then on.
 - **MAF progress** is worked out in `shared/mafview.ts`. A MAF run stays under the ceiling for 90% of the time and inside the band for 40%. Pace is measured in the band when there are 30 minutes of it, or else estimated from running at every heart rate. Tested on 15 months of one runner's history, using only running over the ceiling: the middle month was 1.5% slower than the measured pace, and half of the months lay between 2% faster and 7% slower. Heart-rate drift and the first 15 minutes come from recordings already stored, so nothing is asked from Garmin again.
 - **Aerobic minutes** on that page count running from 23 beats under the ceiling up to it, 120 to 143 bpm for a ceiling of 143. The weekly tasks and challenges still count the band itself.
 - **The fitness score** is this app's own: 40 points for VO₂ max against your best month, 40 for runs a week, aerobic minutes and time under the ceiling against their goals, 20 for sleep. A part without data is left out. See `shared/fitness.ts`.
+- **Fixed run distances** repeat four weeks: three build, one is lighter. The day after the long run is a recovery run. A week is at most about 15% bigger than the one before, or 70% of the fullest of the past eight weeks, so after a quiet time it starts with more recovery runs.
 - **A long-run goal** grows by at most 10% over the longest run of the 30 days before, with a shorter run in every lighter week, and keeps each distance for four weeks before the next. The week grows so that the long run stays near 60% of it or less. Missed runs make the next steps smaller. **Busy days** move runs to free days, the long run first; what does not fit is left out. See `shared/plan.ts` and `shared/surprise.ts`.
 - **The next four weeks** start at 60% of your fullest four weeks of the past three months, or 10% above the past four weeks if that is more, grow by 10% a week and stay at or under the yearly plan, apart from rounding. No run is more than 10% longer than the longest of the 30 days before. The first week is 15% lighter when HRV, resting heart rate or sleep show strain. Races, tests and days you set yourself stay. Using it writes ordinary day changes, which can be taken back.
 - **Fastest stretches** come from the full recording, with pauses counted. Power, ground contact and bounce appear only for watches that measure them.

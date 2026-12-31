@@ -126,7 +126,7 @@ export function sessions(plan: Plan, s: Settings, edits: PlanEdits): Map<string,
   for (const [d, x] of plan.byDate) if (x.pre) out.set(d, x.kind === 'off' ? 'off' : 'easy')
   plan.weeks.forEach((w, i) => {
     const phase = phaseOf(w.start, s.year), turn = cycleOf(i), quiet = w.light || i === 0 || !!w.near
-    const free = w.sessions.filter(x => x.kind === 'easy' && !hard(addDays(x.d, -1)) && x.km >= 2.5), tempo = w.sessions.some(x => x.kind === 'tempo')
+    const free = w.sessions.filter(x => x.kind === 'easy' && !hard(addDays(x.d, -1)) && x.km >= (edits.rhythm ? edits.rhythm.main - 0.5 : 2.5)), tempo = w.sessions.some(x => x.kind === 'tempo')
     const star = quiet || tempo || (phase === 0 && i < 3) ? undefined : free[Math.floor((free.length - 1) / 2)]
     const special: WorkId = phase === 0 ? 'strides' : phase === 1 ? (turn % 2 ? 'hills' : 'strides') : phase === 2 ? 'strides' : turn % 2 ? 'progress' : 'hills'
     for (const x of w.sessions) {
@@ -136,7 +136,7 @@ export function sessions(plan: Plan, s: Settings, edits: PlanEdits): Map<string,
         : x.kind === 'off' || x.kind === 'test' || x.kind === 'race' ? x.kind
         : x.kind === 'tempo' ? (turn === 2 ? 'blocks' : turn === 3 ? 'steady' : 'reps')
         : x.kind === 'long' ? (!edits.big && !quiet && (phase === 1 || phase === 3) && turn === 3 ? 'longup' : 'long')
-        : x === star ? special : hard(addDays(x.d, -1)) ? 'recovery' : 'easy')
+        : x === star ? special : (edits.rhythm && x.d >= edits.rhythm.from ? x.km <= edits.rhythm.easy : hard(addDays(x.d, -1))) ? 'recovery' : 'easy')
     }
   })
   return out
@@ -165,7 +165,7 @@ export function weekFocus(w: WeekSum): { title: string; text: string } {
   if (w.week.near === 'taper') return { title: 'Taper week', text: 'Less distance, same rhythm. Your legs collect strength for the race.' }
   if (w.week.near === 'after') return { title: 'Recovery after the race', text: 'Short and very easy. Sore legs come back first, deeper tiredness takes longer.' }
   if (w.i === 0) return { title: 'Opening week', text: 'Find your rhythm. Keep every run short and easy, and get used to looking at your heart rate.' }
-  if (w.week.light) return { title: 'Lighter week', text: 'About a quarter less than usual. This is when the last three weeks turn into fitness. Do not fill the free time with extra runs.' }
+  if (w.week.light) return { title: 'Lighter week', text: 'Less distance than usual. This is when the last three weeks turn into fitness. Do not fill the free time with extra runs.' }
   return { title: `${p.aim}, week ${w.turn} of 4`, text: w.turn === 1 ? `A fresh start after the easier days. ${p.text}` : w.turn === 2 ? `Steady work. ${p.text}` : `The biggest week of this block. Protect your sleep, and a lighter week follows. ${w.phase === 2 ? 'Do not push the easy days.' : ''}`.trim() }
 }
 

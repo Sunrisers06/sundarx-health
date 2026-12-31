@@ -13,7 +13,7 @@ import { int, km } from '../format.ts'
 import { PageHead } from '../head.tsx'
 import { DaySheet, KIND_HUE, KIND_ICON, dayLong } from './shared.tsx'
 import { Season } from './season.tsx'
-import { BusySheet, LongGoal, SurpriseSet } from '../planmore.tsx'
+import { BusySheet, Distances, LongGoal, SurpriseSet } from '../planmore.tsx'
 import { isOpen, surpriseOn } from '../../shared/surprise.ts'
 
 type View = 'week' | 'month' | 'year' | 'set'
@@ -74,7 +74,7 @@ export function PlanPage({ arg }: { arg: string }) {
     {(view === 'week' || view === 'month') && <Totals />}
     {view === 'year' && <div className="blocks"><RaceCard onOpen={r => setRace(r ?? 'new')} /></div>}
 
-    {view === 'set' && <div className="two adjust2"><div className="pmcol">
+    {view === 'set' && <div className="two adjust2"><Distances /><div className="pmcol">
       <LongGoal />
       <Card title="Your weekly pattern"><div className="field col"><b>Running days</b><div className="chips days">{[1, 2, 3, 4, 5, 6, 0].map(d => { const on = !s.offDays.includes(d), n = 7 - s.offDays.length, lock = on ? n <= 3 : n >= 6; return <button type="button" key={d} aria-pressed={on} disabled={lock} data-tip={lock ? (on ? 'Keep at least three running days' : 'Keep one day off a week. Free another day first') : on ? `Make ${DAYS_LONG[d]} a day off` : `Run on ${DAYS_LONG[d]}`} onClick={() => setDays(on ? [...s.offDays, d] : s.offDays.filter(v => v !== d))}>{DAYS[d]}</button> })}</div><small>{7 - s.offDays.length} runs a week. Off: {s.offDays.map(d => DAYS_LONG[d]).join(', ')}</small></div>
         <div className="field col"><b>Move the day off</b><div className="chips days">{[1, 2, 3, 4, 5, 6, 0].map(d => <button type="button" key={d} aria-pressed={s.offDays.length === 1 && s.offDays[0] === d} onClick={() => setDays([d])}>{DAYS[d]}</button>)}</div></div>
@@ -121,7 +121,7 @@ function YearTarget() {
   const best = [...years].filter(([y]) => Number(y) < s.year).sort((a, b) => b[1] - a[1])[0], after = useMemo(() => { const n = structuredClone(state); n.settings.yearTarget = v; const k = settle(ctx, n); return buildPlan(k.settings, k.plan, runs, today) }, [v, state, runs, today]) // eslint-disable-line
   const peak = (p: typeof plan) => Math.max(...p.weeks.map(w => w.km)), edits = Object.keys(state.plan.overrides).filter(d => d >= today).length
   return <Card title="Year target"><div className="field"><div><b>Distance in {s.year}</b><small>{s.year - 1}: {int(lastYear)} km{best ? `. Best year: ${int(best[1])} km in ${best[0]}` : ''}</small></div><Stepper label="year target" value={v} onChange={setV} step={50} min={100} max={5000} unit="km" /></div>
-    <dl className="change"><div><dt>Average week</dt><dd>{km(s.yearTarget / 52.14)} km<ArrowRight weight="bold" size={14} /><b>{km(v / 52.14)} km</b></dd></div><div><dt>Biggest week</dt><dd>{km(peak(plan))} km<ArrowRight weight="bold" size={14} /><b>{km(peak(after))} km</b></dd></div></dl>
+    {state.plan.rhythm ? <p className="small muted">Your run distances are fixed, so this number is only your goal. The plan adds up to {int(outlook(plan, s, state.plan, runs, today).forecast)} km.</p> : <dl className="change"><div><dt>Average week</dt><dd>{km(s.yearTarget / 52.14)} km<ArrowRight weight="bold" size={14} /><b>{km(v / 52.14)} km</b></dd></div><div><dt>Biggest week</dt><dd>{km(peak(plan))} km<ArrowRight weight="bold" size={14} /><b>{km(peak(after))} km</b></dd></div></dl>}
     <div className="row end">{edits > 0 && <Btn onClick={() => update('Your day changes were cleared', q => { for (const d of Object.keys(q.plan.overrides)) if (d >= today) delete q.plan.overrides[d] })}>Clear {edits} day {edits === 1 ? 'change' : 'changes'}</Btn>}<Btn kind="main" disabled={v === s.yearTarget} onClick={() => update(`Year target is now ${int(v)} km`, q => { q.settings.yearTarget = v })}>Save target</Btn></div></Card>
 }
 

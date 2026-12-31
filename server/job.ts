@@ -5,7 +5,7 @@ import { GarminError } from './garmin.ts'
 import { prepare, remind } from './push.ts'
 import { syncOn } from './sync.ts'
 
-/* Runs on GitHub, in the private data repository: once an hour, and when you open the app or press the sync button.
+/* Runs on GitHub, in the private data repository: once a day at 7:00, and when you open the app or press the sync button.
    Garmin to files, then reminders. The workflow saves the files. */
 const dir = process.env.DATA_REPO_DIR, end = Date.now() + 40 * 60_000
 if (!dir) { console.log('Set DATA_REPO_DIR to the folder of the data repository.'); process.exit(1) }
@@ -22,7 +22,7 @@ try {
   }
 } catch (e) {
   if (!(e instanceof GarminError)) throw e
-  // The app shows this. The job itself does not fail, or GitHub would send you an email every hour.
+  // The app shows this. The job itself does not fail, or GitHub would send you an email every day.
   trouble = e.message; console.log(`::warning::${e.message}`)
 }
 if (await s.get('trouble') !== trouble) await s.put('trouble', trouble)

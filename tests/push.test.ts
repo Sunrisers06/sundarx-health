@@ -5,7 +5,7 @@ import { addDevice } from '../shared/devices.ts'
 import { catchUp } from '../server/sync.ts'
 import { readState, writeState } from '../shared/data.ts'
 import type { Store } from '../shared/store.ts'
-import { clockIn, due, evening, morning } from '../shared/remind.ts'
+import { clockIn, cronAt, due, evening, morning } from '../shared/remind.ts'
 import { defaultState } from '../shared/defaults.ts'
 import { buildPlan } from '../shared/plan.ts'
 import { sampleData, sampleShape, sampleStream } from '../shared/sample.ts'
@@ -51,6 +51,7 @@ describe('push messages', () => {
 
 describe('when a reminder goes out', () => {
   it('uses your own clock', () => { const t = new Date('2027-01-31T20:15:00Z'); expect(clockIn('Asia/Kolkata', t)).toEqual({ day: '2027-02-01', min: 105 }); expect(clockIn('UTC', t)).toEqual({ day: '2027-01-31', min: 1215 }); expect(clockIn('UTC', new Date('2027-01-31T00:05:00Z')).min).toBe(5) })
+  it('becomes a daily GitHub schedule in UTC', () => { const t = new Date('2026-12-31T11:00:00Z'); expect(cronAt('Asia/Calcutta', '07:00', t)).toBe('30 1 * * *'); expect(cronAt('America/New_York', '07:00', t)).toBe('0 12 * * *'); expect(cronAt('Pacific/Auckland', '07:00', t)).toBe('0 18 * * *') })
   it('is once a day, from its time until two hours later', () => {
     const r = { morning: '07:00', evening: '21:30' }, at = (min: number) => ({ day: '2027-02-01', min })
     expect(due(r, at(419), {})).toEqual([]); expect(due(r, at(420), {})).toEqual(['morning']); expect(due(r, at(539), {})).toEqual(['morning']); expect(due(r, at(540), {})).toEqual([]); expect(due(r, at(430), { morning: '2027-02-01' })).toEqual([]); expect(due(r, at(430), { morning: '2027-01-31' })).toEqual(['morning'])

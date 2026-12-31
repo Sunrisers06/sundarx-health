@@ -2,6 +2,7 @@ import { Decoder, Stream as FitStream } from '@garmin/fitsdk'
 import { unzipSync } from 'fflate'
 import { BEST_M, PACE_FROM, type Activity, type Day, type Form, type Hist, type Stream } from '../shared/types.ts'
 import { sportOf } from '../shared/data.ts'
+import { addDays, diffDays, range } from '../shared/dates.ts'
 import { garminKey } from './config.ts'
 
 const BASE = 'https://personal.connectapi.garmin.com'
@@ -56,29 +57,58 @@ export async function activities(start: number, limit = 100) {
   }
 }
 
+/** Raise when more is kept of a day, so stored days are read again. */
+export const HEALTH_V = 2
+const over0 = (n: unknown, p = 0) => { const v = round(n, p); return v != null && v > 0 ? v : undefined } // Garmin writes 0 or -1 where nothing was measured
+/** One day of the daily summaries. */
+export function dayOf(x: any): Day {
+  const m = x.movement, s = x.stress, b = x.bodyBattery, h = x.heartRate, r = x.respiration, o = x.pulseOx, k = x.calories, i = x.intensityMinutes, sec = (ms: unknown) => (s?.avgLevel > 0 && typeof ms === 'number' ? Math.round(ms / 1000) : undefined)
+  return {
+    d: x.calendarDate, rhr: h?.restingValue || undefined, hrMin: over0(h?.minValue), hrMax: over0(h?.maxValue),
+    stress: s?.avgLevel > 0 ? s.avgLevel : undefined, stressMax: over0(s?.maxLevel), calm: sec(s?.restDurationInMillis), low: sec(s?.lowStressDurationInMillis), mid: sec(s?.mediumStressDurationInMillis), high: sec(s?.highStressDurationInMillis),
+    bbMax: b?.maxValue ?? undefined, bbMin: b?.minValue ?? undefined, bbUp: b?.chargedValue ?? undefined, bbDown: b?.drainedValue ?? undefined,
+    resp: over0(r?.avgValue), respMin: over0(r?.minValue), respMax: over0(r?.maxValue), spo2: over0(o?.avgValue), spo2Min: over0(o?.minValue),
+    steps: m?.steps?.value ?? undefined, stepGoal: over0(m?.steps?.goal), walked: round(m?.steps?.distanceInMeters), floors: round(m?.floorsAscended?.value),
+    kRest: over0(k?.burnedResting), kAct: round(k?.burnedActive), mod: round(i?.moderate), vig: round(i?.vigorous), imGoal: over0(i?.goal),
+  }
+}
+/** One night. Garmin gives the local clock as if it were UTC. */
+export function nightOf(x: any): Day {
+  const min = (ms: unknown) => (typeof ms === 'number' ? Math.round((ms - Date.parse(`${x.calendarDate}T00:00:00Z`)) / 60_000) : undefined)
+  return {
+    d: x.calendarDate, sleep: x.sleepTimeSeconds, deep: x.deepSleepSeconds, light: x.lightSleepSeconds, rem: x.remSleepSeconds, awake: x.awakeSleepSeconds, score: x.sleepScores?.overall?.value,
+    nap: over0(x.napTimeSeconds), need: over0((x.sleepNeed?.actual ?? 0) * 60), wakes: x.awakeCount ?? undefined, bed: min(x.sleepStartTimestampLocal), up: min(x.sleepEndTimestampLocal),
+    sleepHr: over0(x.avgHeartRate), sleepStress: over0(x.avgSleepStress), sleepResp: over0(x.averageRespirationValue), sleepSpo2: over0(x.averageSpO2Value),
+  }
+}
+
+/** Health of up to 100 days. Sleep and HRV come in pieces of four weeks, because Garmin refuses longer ones. */
 export async function dayWindow(from: string, to: string): Promise<Day[]> {
   const out = new Map<string, Day>()
-  const at = (d: string) => { let x = out.get(d); if (!x) out.set(d, (x = { d })); return x }
-  const set = (d: string, v: Partial<Day>) => { const x = at(d); for (const [k, n] of Object.entries(v)) if (n != null) (x as any)[k] = n }
+  const set = (v: Day) => { let x = out.get(v.d); if (!x) out.set(v.d, (x = { d: v.d })); for (const [k, n] of Object.entries(v)) if (n != null) (x as any)[k] = n }
   const sum = await json<{ data?: any[] }>(`/usersummary-service/v2/dailysummaries?startDate=${from}&endDate=${to}`)
-  for (const x of sum?.data ?? []) set(x.calendarDate, {
-    rhr: x.heartRate?.restingValue || undefined, stress: x.stress?.avgLevel > 0 ? x.stress.avgLevel : undefined,
-    bbMax: x.bodyBattery?.maxValue ?? undefined, bbMin: x.bodyBattery?.minValue ?? undefined, steps: x.movement?.steps?.value ?? undefined,
-  })
-  const sleep = await json<any[]>(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${from}&endDate=${to}`)
-  for (const x of sleep ?? []) if (x.sleepTimeSeconds > 0) set(x.calendarDate, {
-    sleep: x.sleepTimeSeconds, deep: x.deepSleepSeconds, light: x.lightSleepSeconds, rem: x.remSleepSeconds, awake: x.awakeSleepSeconds, score: x.sleepScores?.overall?.value,
-  })
-  const hrv = await json<{ hrvSummaries?: any[] }>(`/hrv-service/hrv/daily/${from}/${to}`)
-  for (const x of hrv?.hrvSummaries ?? []) if (x.lastNightAvg > 0) set(x.calendarDate, { hrv: x.lastNightAvg })
+  for (const x of sum?.data ?? []) set(dayOf(x))
+  const vo = await json<any[]>(`/metrics-service/metrics/maxmet/daily/${from}/${to}`)
+  for (const { generic: x } of vo ?? []) if (x?.vo2MaxValue > 0) set({ d: x.calendarDate, vo2: round(x.vo2MaxPreciseValue ?? x.vo2MaxValue, 1) })
+  if (!sum?.data?.length) return [...out.values()] // the watch was not worn
+  for (let a = from; a <= to; a = addDays(a, 28)) {
+    const b = addDays(a, 27) < to ? addDays(a, 27) : to
+    const sleep = await json<any[]>(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${a}&endDate=${b}`)
+    for (const x of sleep ?? []) if (x.sleepTimeSeconds > 0) set(nightOf(x))
+    const hrv = await json<{ hrvSummaries?: any[] }>(`/hrv-service/hrv/daily/${a}/${b}`)
+    for (const x of hrv?.hrvSummaries ?? []) if (x.lastNightAvg > 0) set({ d: x.calendarDate, hrv: x.lastNightAvg, hrvHigh: over0(x.lastNight5MinHigh) })
+  }
+  // Fitness age is one question a day and moves slowly, so every 14th day is enough. It starts at some day: before it there is none.
+  for (const d of range(from, to).filter(d => diffDays('2020-01-01', d) % 14 === 0).reverse()) { const x = await ages(d); if (!x.fitAge) { if (d === to) continue; break } set({ d, fitAge: x.fitAge, fitBest: x.fitBest }) }
   return [...out.values()]
 }
 export async function weights(from: string, to: string) {
   const w = await json<{ dailyWeightSummaries?: any[] }>(`/weight-service/weight/range/${from}/${to}?includeAll=true`)
   return (w?.dailyWeightSummaries ?? []).map(x => ({ d: x.summaryDate as string, kg: round((x.latestWeight?.weight ?? x.maxWeight) / 1000, 1)! })).filter(x => x.kg > 0)
 }
-export async function age(d: string) {
-  return (await json<{ chronologicalAge?: number }>(`/fitnessage-service/fitnessage/v2/${d}`))?.chronologicalAge
+export async function ages(d: string) {
+  const x = await json<{ chronologicalAge?: number; fitnessAge?: number; achievableFitnessAge?: number }>(`/fitnessage-service/fitnessage/v2/${d}`)
+  return { age: x?.chronologicalAge, fitAge: over0(x?.fitnessAge, 1), fitBest: over0(x?.achievableFitnessAge, 1) }
 }
 
 /** Raise when the histogram rules change, so stored runs are read again. */

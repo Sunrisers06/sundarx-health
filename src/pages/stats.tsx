@@ -10,25 +10,26 @@ import { PageHead } from '../head.tsx'
 import { go } from '../shell.tsx'
 import { BarRows, Columns, dateLong, heat, Scatter, TimeChart, YearCurves, type Panel } from '../statcharts.tsx'
 import { RoutesTab } from '../routes.tsx'
+import { Key, monthName, None, Tile } from '../statparts.tsx'
+import { BodyTab, BodyTable, MoveTab, SleepTab } from './statsbody.tsx'
 import '../stats.css'
 
-const TABS = [['fitness', 'Fitness'], ['volume', 'Volume'], ['intensity', 'Intensity'], ['technique', 'Technique'], ['habits', 'Habits'], ['records', 'Records'], ['routes', 'Routes'], ['table', 'Table']] as const
+const TABS = [['fitness', 'Fitness'], ['volume', 'Volume'], ['intensity', 'Intensity'], ['technique', 'Technique'], ['habits', 'Habits'], ['records', 'Records'], ['routes', 'Routes'], ['body', 'Body'], ['sleep', 'Sleep'], ['move', 'Movement'], ['table', 'Table']] as const
 type Tab = (typeof TABS)[number][0]
-const one = (v: number) => v.toFixed(1), pct = (v: number) => `${Math.round(v * 100)}%`, monthName = (d: string) => `${MONTHS_LONG[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
+const one = (v: number) => v.toFixed(1), pct = (v: number) => `${Math.round(v * 100)}%`
 const hours = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)} h ${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}` : `${Math.round(sec / 60)} min`)
 const zoneTime = (sec: number) => (sec >= 36000 ? `${int(sec / 3600)} h` : hours(sec))
 const openRun = (id: number) => go('runs', String(id))
 const monthsBack = (today: string, n: number) => iso(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - n, 1)
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
-const Key = ({ items }: { items: [string, string][] }) => <ul className="legend inline">{items.map(([hue, name]) => <li key={name}><u className={cx('k', hue)} />{name}</li>)}</ul>
-const None = ({ children }: { children: ReactNode }) => <div className="empty small"><p>{children}</p></div>
 
-/** Everything here is worked out from your Garmin history in shared/stats.ts. */
+/** Everything here is worked out from your Garmin history: runs in shared/stats.ts, health in shared/body.ts. */
 export function Stats({ arg }: { arg: string }) {
   const { data, runs, state, today } = useApp(), tab = (TABS.some(t => t[0] === arg) ? arg : 'fitness') as Tab
   const l = useMemo(() => S.limits(data.activities, data.days, state.settings.age, today), [data, state.settings.age, today])
+  const Health = tab === 'body' ? BodyTab : tab === 'sleep' ? SleepTab : tab === 'move' ? MoveTab : null
   return <><PageHead title="Statistics" />
-    {!runs.length ? <Card><div className="empty"><p>Your statistics appear after your first run is synced.</p></div></Card>
+    {Health ? <Health bar={side => <Bar tab={tab}>{side}</Bar>} /> : tab === 'table' && !runs.length ? <><Bar tab="table" /><div className="stg"><BodyTable /></div></> : !runs.length ? <><Bar tab={tab} /><Card><div className="empty"><p>Your running statistics appear after your first run is synced.</p></div></Card></>
     : tab === 'fitness' ? <Fitness l={l} /> : tab === 'volume' ? <Volume l={l} /> : tab === 'intensity' ? <Intensity l={l} /> : tab === 'technique' ? <Technique l={l} /> : tab === 'habits' ? <Habits /> : tab === 'records' ? <RecordsTab /> : tab === 'routes' ? <><Bar tab="routes" /><RoutesTab /></> : <TableTab l={l} />}</>
 }
 
@@ -39,8 +40,6 @@ type Span = '90' | '365' | 'all'
 const SPANS: [Span, string][] = [['90', '3 months'], ['365', '1 year'], ['all', 'All']]
 const formWord = (v: number) => (v > 10 ? 'very fresh' : v > 3 ? 'fresh' : v >= -10 ? 'balanced' : v >= -25 ? 'training hard' : 'very tired')
 const ratioWord = (v: number) => (v < 0.8 ? 'less than usual' : v <= 1.3 ? 'steady' : v <= 1.5 ? 'rising fast' : 'big jump')
-const Tile = ({ name, value, unit, word, tip, hue }: { name: string; value: string; unit?: string; word?: string; tip: string; hue?: string }) =>
-  <section className="card sttile" data-tip={tip} tabIndex={0}><span>{hue && <u className={cx('k', hue)} />}{name}</span><b>{value}{unit && <small>{unit}</small>}</b><i>{word ?? ''}</i></section>
 
 /** Share of a zone's time above the ceiling, for the zone the ceiling cuts through. */
 const overIn = (runs: Activity[], z: { from: number; to: number }, ceil: number) => {
@@ -200,13 +199,15 @@ const COLS: { name: string; unit?: string; tip?: string; get: (r: S.TableRow) =>
   { name: 'Cadence', unit: 'spm', get: r => r.cad, fmt: int }, { name: 'Power', unit: 'W', get: r => r.form.power, fmt: int }, { name: 'Stride', unit: 'm', get: r => r.form.stride, fmt: v => v.toFixed(2) }, { name: 'Contact', unit: 'ms', get: r => r.form.contact, fmt: int },
   { name: 'Oscillation', unit: 'cm', get: r => r.form.bounce, fmt: one }, { name: 'Ratio', unit: '%', get: r => r.form.ratio, fmt: one }, { name: 'Left foot', unit: '%', get: r => r.form.balance, fmt: one }, { name: 'Temp.', unit: '°C', get: r => r.form.temp, fmt: int }]
 function TableTab({ l }: { l: S.Limits }) {
-  const { runs, today } = useApp(), [by, setBy] = useState<By>('month'), [period, setPeriod] = useState('12'), first = dateOf(runs.reduce((a, b) => (a.start < b.start ? a : b))), years = [...new Set(runs.map(r => r.start.slice(0, 4)))].sort().reverse()
+  const { runs, today } = useApp(), [what, setWhat] = useState<'runs' | 'body'>('runs'), [by, setBy] = useState<By>('month'), [period, setPeriod] = useState('12'), first = dateOf(runs.reduce((a, b) => (a.start < b.start ? a : b))), years = [...new Set(runs.map(r => r.start.slice(0, 4)))].sort().reverse()
   const rows = useMemo(() => {
     const start = by === 'year' || period === 'all' ? first : period.length === 4 ? `${period}-01-01` : by === 'week' ? weekStart(addDays(today, -7 * 11)) : monthsBack(today, 11), end = by !== 'year' && period.length === 4 && `${period}-12-31` < today ? `${period}-12-31` : today
     return S.table(runs, by, start, end, l)
   }, [runs, by, period, today, l, first]), cols = COLS.filter(c => rows.some(r => { const v = c.get(r); return v != null && v > 0 }))
   const name = (r: S.TableRow) => (by === 'year' ? r.from.slice(0, 4) : by === 'month' ? (period.length === 4 ? MONTHS_LONG[Number(r.from.slice(5, 7)) - 1] : `${MONTHS[Number(r.from.slice(5, 7)) - 1]} ${r.from.slice(0, 4)}`) : `${short(r.from)} – ${short(r.to)}`)
-  return <><Bar tab="table" /><div className="stg"><Card title="All numbers" side={<><Tabs label="Rows" value={by} onChange={setBy} options={[['week', 'Weeks'], ['month', 'Months'], ['year', 'Years']]} />{by !== 'year' && <select className="stsel" aria-label="Period" value={period} onChange={e => setPeriod(e.target.value)}><option value="12">Last 12 {by}s</option>{years.map(y => <option key={y} value={y}>{y}</option>)}<option value="all">All</option></select>}</>}>
+  const kind = <Tabs label="Numbers" value={what} onChange={setWhat} options={[['runs', 'Runs'], ['body', 'Health']]} />
+  if (what === 'body') return <><Bar tab="table">{kind}</Bar><div className="stg"><BodyTable /></div></>
+  return <><Bar tab="table">{kind}</Bar><div className="stg"><Card title="All numbers" side={<><Tabs label="Rows" value={by} onChange={setBy} options={[['week', 'Weeks'], ['month', 'Months'], ['year', 'Years']]} />{by !== 'year' && <select className="stsel" aria-label="Period" value={period} onChange={e => setPeriod(e.target.value)}><option value="12">Last 12 {by}s</option>{years.map(y => <option key={y} value={y}>{y}</option>)}<option value="all">All</option></select>}</>}>
     <div className="stscroll" tabIndex={0} aria-label="Table, scrolls sideways"><table className="sttable"><thead><tr><th>{by === 'week' ? 'Week' : by === 'month' ? 'Month' : 'Year'}</th><th>Runs</th><th>Distance<small>km</small></th>{cols.map(c => <th key={c.name} data-tip={c.tip}>{c.name}{c.unit && <small>{c.unit}</small>}</th>)}</tr></thead>
       <tbody>{rows.map((r, i) => { const old = rows[i + 1], part = r.to > today || (diffDays(r.from, today) >= 0 && r.to >= today), change = old && old.km >= 5 && r.km > 0 && !part ? Math.round((r.km / old.km - 1) * 100) : null
         return <tr key={r.key} className={r.runs ? '' : 'zero'}><th>{name(r)}</th><td>{r.runs || '—'}</td><td>{r.runs ? <><b>{km(r.km)}</b>{change != null && <small>{change > 0 ? '+' : ''}{change}%</small>}</> : '—'}</td>{cols.map(c => { const v = r.runs ? c.get(r) : null; return <td key={c.name}>{v != null && (v > 0 || c.name === 'Climb') ? c.fmt(v) : '—'}</td> })}</tr> })}</tbody></table></div>

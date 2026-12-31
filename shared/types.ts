@@ -27,6 +27,16 @@ export interface Day {
   d: string
   sleep?: number; deep?: number; light?: number; rem?: number; awake?: number; score?: number // seconds
   hrv?: number; rhr?: number; stress?: number; bbMax?: number; bbMin?: number; steps?: number; kg?: number; vo2?: number
+  hrvHigh?: number // best five minutes of the night, ms
+  hrMin?: number; hrMax?: number
+  stressMax?: number; calm?: number; low?: number; mid?: number; high?: number // seconds at rest and in low, medium and high stress
+  bbUp?: number; bbDown?: number // Body Battery charged and drained
+  resp?: number; respMin?: number; respMax?: number; spo2?: number; spo2Min?: number // breaths a minute, %
+  stepGoal?: number; walked?: number; floors?: number // metres on foot all day, floors climbed
+  kRest?: number; kAct?: number; mod?: number; vig?: number; imGoal?: number // kcal, intensity minutes, goal for a week
+  nap?: number; need?: number; wakes?: number; bed?: number; up?: number // seconds, seconds, times, minutes from midnight of `d` (bed can be below zero)
+  sleepHr?: number; sleepStress?: number; sleepResp?: number; sleepSpo2?: number
+  fitAge?: number; fitBest?: number // fitness age and the one Garmin says you can reach
 }
 
 /** One point every few seconds: seconds, bpm, metres/second, metres, altitude */
@@ -72,6 +82,8 @@ export interface PlanEdits {
   block?: { from: string; to: string; days: string[] }
   /** Long-run goal: grow to `km`, then run it every 1, 2 or 4 weeks. */
   big?: { km: number; every: 1 | 2 | 4; from: string }
+  /** Fixed distances in place of a share of the year target: most runs, recovery runs and the longest long run. `was` = the year target before. */
+  rhythm?: { main: number; easy: number; long: number; from: string; was?: number }
   /** Surprise runs: one easy day a week or a month gets a small game. `more` = how often you asked for another, `open` = looked at early. */
   surprise?: { every: 'week' | 'month'; from: string; more?: Record<string, number>; open?: string[] }
 }

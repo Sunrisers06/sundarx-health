@@ -38,11 +38,20 @@ function detail(st: Stream, km: number, bounce: number): Pick<Activity, 'bests' 
   for (const x of st.v) paces[PACE_FROM.findLastIndex(p => 1000 / x <= p)] += 10
   return { paces, bests: Object.fromEntries(BEST_M.filter(m => m <= km * 1000).map(m => [m, Math.round((m / v) * (0.9 + 0.09 * (m / (km * 1000))))])), form: { power: Math.round(118 * v), contact: Math.round(330 - 15 * v), bounce: +(8 + bounce).toFixed(1), ratio: +(9 + bounce).toFixed(1), stride: +((v * 60) / 156).toFixed(2), temp: Math.round(18 + bounce * 10) } }
 }
+/** The rest of a made-up day, from its own row of numbers so that the runs stay the same. */
+function more(d: string, i: number): Partial<Day> {
+  const r = rng(Number(d.replaceAll('-', '')) + 77), n = (a: number, b: number) => Math.round(a + r() * b); r(); r()
+  return {
+    hrvHigh: n(85, 30), hrMin: n(48, 5), hrMax: n(118, 50), stressMax: n(70, 25), calm: n(28000, 6000), low: n(14000, 5000), mid: n(6000, 4000), high: n(600, 2500), bbUp: n(45, 25), bbDown: n(40, 30),
+    resp: n(14, 2), respMin: n(8, 3), respMax: n(20, 4), spo2: n(94, 4), spo2Min: n(82, 8), stepGoal: 8000, walked: n(4800, 5200), floors: n(1, 9), kRest: 1850, kAct: n(250, 600), mod: n(5, 25), vig: n(0, 30), imGoal: 150,
+    wakes: n(0, 3), awake: n(300, 1800), bed: n(-70, 90), up: n(360, 60), need: 27900, sleepHr: n(55, 6), sleepStress: n(12, 10), sleepResp: n(13, 2), sleepSpo2: n(94, 4), ...(i % 5 === 0 ? { vo2: +(43 + i / 200 + r()).toFixed(1) } : {}), ...(i % 14 === 0 ? { fitAge: +(37 - i / 200).toFixed(1), fitBest: 33 } : {}),
+  }
+}
 export function sampleData(today: string): AppData {
   const activities: Activity[] = [], days: Day[] = []
   for (const d of range(addDays(today, -400), today)) {
     const r = rng(Number(d.replaceAll('-', ''))); r(); r()
-    days.push({ d, sleep: Math.round((6.4 + r() * 1.8) * 3600), deep: 4600, light: 15000, rem: 4300, score: Math.round(62 + r() * 28), hrv: Math.round(58 + r() * 16), rhr: Math.round(54 + r() * 6), stress: Math.round(28 + r() * 18), bbMax: Math.round(70 + r() * 28), bbMin: Math.round(12 + r() * 20), steps: Math.round(6500 + r() * 7000), kg: weekday(d) === 0 ? +(80 - activities.length / 90).toFixed(1) : undefined })
+    days.push({ d, sleep: Math.round((6.4 + r() * 1.8) * 3600), deep: 4600, light: 15000, rem: 4300, score: Math.round(62 + r() * 28), hrv: Math.round(58 + r() * 16), rhr: Math.round(54 + r() * 6), stress: Math.round(28 + r() * 18), bbMax: Math.round(70 + r() * 28), bbMin: Math.round(12 + r() * 20), steps: Math.round(6500 + r() * 7000), kg: weekday(d) === 0 ? +(80 - activities.length / 90).toFixed(1) : undefined, ...more(d, days.length) })
     if (weekday(d) === 1 || r() < 0.25 || d === today) continue
     const km = +(weekday(d) === 0 ? 6 + r() * 2 : 3 + r() * 1.6).toFixed(2), hr = Math.round(136 + r() * 12)
     const id = Number(d.replaceAll('-', '')), st = sampleStream(id, km, hr), hist = histOf(st)

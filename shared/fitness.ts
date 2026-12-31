@@ -127,7 +127,7 @@ export function spread(open: string[], fixed: string[], n: number, long?: string
 }
 
 /** Four weeks from next Monday: starts near what you did lately, grows to the yearly plan, and never goes above it. */
-export function nextBlock(v: V.View, tired: boolean, set: Record<string, Override> = {}, big = false): NextBlock | null {
+export function nextBlock(v: V.View, tired: boolean, set: Record<string, Override> = {}, big = false, own = false): NextBlock | null {
   const { plan, today, s, ceil } = v, from = weekday(today) === 1 ? today : addDays(weekStart(today), 7), weeks = Array.from({ length: 4 }, (_, i) => plan.weeks.find(w => w.start === addDays(from, 7 * i))).filter((w): w is Week => !!w)
   if (weeks.length < 4 || weeks.some(w => w.near)) return null
   const runs = V.noWalks(v.runs.filter(r => dateOf(r) <= today), ceil), four = (back: number) => V.sumsOf(V.between(runs, addDays(today, -28 - back), addDays(today, -back)), ceil)
@@ -136,6 +136,11 @@ export function nextBlock(v: V.View, tired: boolean, set: Record<string, Overrid
   for (let i = 0; i < 30; i++) { const d = addDays(today, -i); done.set(d, kmOn(runs, d)) }
   for (const d of today < from ? range(addDays(today, 1), addDays(from, -1)) : []) { const x = plan.byDate.get(d); done.set(d, x && !x.paused ? x.km : 0) }
   const longest = (d: string) => Math.max(0, ...range(addDays(d, -30), addDays(d, -1)).map(x => done.get(x) ?? 0)), long30 = longest(from)
+  // With fixed distances the plan already starts from what you did lately, so its own weeks are the answer.
+  if (own) {
+    const ws = weeks.map((w): BlockWeek => { const km = sum(w.sessions, x => (x.paused ? 0 : x.km)), n = w.sessions.filter(x => x.km > 0 && !x.paused).length; return { start: w.start, light: w.light, days: w.sessions.map(x => ({ d: x.d, kind: x.kind, km: x.paused ? 0 : x.km, keep: true })), km, runs: n, was: { km, runs: n } } })
+    return { from, to: addDays(from, 27), weeks: ws, level: { past: past.km / 4, top, runs: past.runs / 4, long: long30 }, perWeek: 7 - s.offDays.length, tired, fast, less: 0 }
+  }
   let level = Math.max(8, (past.km / 4) * GROW, top * RESTART), peak = 0
   const out = weeks.map((w, i): BlockWeek => {
     const planned = sum(w.sessions, x => (x.paused ? 0 : x.km)), wish = big ? w.sessions.find(x => x.kind === 'long' && !x.paused)?.km ?? 0 : 0, goal = Math.min(planned, w.light && i ? peak * 0.75 : i === 0 && tired ? level * 0.85 : level)
@@ -188,7 +193,7 @@ export function scoresOf(v: V.View, b: Body): Score[] {
 
 export interface Advice { id: string; title: string; fact: string; act: string; to?: 'settings' | 'plan' }
 /** At most five, the most useful first: the ceiling, the biggest gaps in training, and what the body says. `adj` = the correction the 180 formula suggests. */
-export function adviceOf(v: V.View, ms: Metric[], cs: V.Check[], adj: number, steady: number): Advice[] {
+export function adviceOf(v: V.View, ms: Metric[], cs: V.Check[], adj: number, steady: number, own = false): Advice[] {
   const by = new Map(ms.map(m => [m.id, m])), out: Advice[] = [], check = (id: V.CheckId) => cs.find(c => c.id === id && c.state !== 'good'), sleep = by.get('sleep'), hm = (h: number) => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`
   const over = check('over'); if (over) out.push({ id: 'over', title: 'Slow down first', fact: `${over.now} of your running time was over ${v.ceil} bpm. The goal is ${over.goal}.`, act: over.fix })
   if (sleep?.now != null && sleep.now < 7) out.push({ id: 'sleep', title: 'Sleep more', fact: `About ${hm(sleep.now)} a night on the ${sleep.n} nights your watch recorded. Adults need seven hours or more.`, act: 'Go to bed 30 minutes earlier this week. Wear the watch every night, so the number is reliable.' })
@@ -196,6 +201,6 @@ export function adviceOf(v: V.View, ms: Metric[], cs: V.Check[], adj: number, st
   if (adj < v.s.adj) out.push({ id: 'ceil', title: `Think about ${v.ceil - v.s.adj + adj} as your ceiling`, fact: `The formula takes 5 off when training was not regular. In the past two years, ${steady} of 24 months had 16 runs or more.`, act: 'It is your choice. A lower ceiling is slower now and safer. You can change it in Settings at any time.', to: 'settings' })
   const start = check('start'); if (start) out.push({ id: 'start', title: 'Start every run slower', fact: `${start.now} had an easy start.`, act: start.fix })
   const test = check('test'); if (test) out.push({ id: 'test', title: 'Do the MAF test', fact: test.now === 'none yet' ? 'There is no test yet, so progress is still an estimate.' : `The last one was ${test.now}.`, act: test.fix })
-  if (strained(ms)) out.splice(1, 0, { id: 'tired', title: 'Your body asks for an easier week', fact: [['hrv', 'HRV'], ['rhr', 'resting heart rate']].flatMap(([id, name]) => { const m = by.get(id as MetricId); return m?.state === 'worse' ? [`${name} ${Math.round(m.before!)} to ${Math.round(m.now!)} ${m.unit}`] : [] }).join(', ').replace(/^r/, 'R') || 'Short sleep.', act: 'The first week of the plan is lighter for this reason. If you feel ill or this lasts for weeks, see a doctor.' })
+  if (strained(ms)) out.splice(1, 0, { id: 'tired', title: 'Your body asks for an easier week', fact: [['hrv', 'HRV'], ['rhr', 'resting heart rate']].flatMap(([id, name]) => { const m = by.get(id as MetricId); return m?.state === 'worse' ? [`${name} ${Math.round(m.before!)} to ${Math.round(m.now!)} ${m.unit}`] : [] }).join(', ').replace(/^r/, 'R') || 'Short sleep.', act: own ? 'Run 3 km in place of 5 on days your legs feel heavy. If you feel ill or this lasts for weeks, see a doctor.' : 'The first week of the plan is lighter for this reason. If you feel ill or this lasts for weeks, see a doctor.' })
   return out.slice(0, 5)
 }

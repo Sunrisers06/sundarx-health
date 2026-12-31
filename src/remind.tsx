@@ -53,7 +53,7 @@ export function RemindCard() {
     {why ? <p className="muted">{why}</p> : <>
       <div className="field"><div><b>{sub ? 'On for this device' : 'Off for this device'}</b><small>{others > 0 ? `On for ${others} other ${others === 1 ? 'device' : 'devices'}` : 'Your run in the morning, your watch in the evening'}</small></div>{sub ? <Btn onClick={off} disabled={busy}>Turn off</Btn> : <Btn kind="main" onClick={on} disabled={busy || !info}>Turn on</Btn>}</div>
       {sub && <>{(Object.keys(TIMES) as Slot[]).map(k => <Time key={k} k={k} value={r?.[k]} onSet={v => set(k, v)} />)}
-        {mode === 'online' ? <p className="small muted foot">Messages can come up to an hour late.</p> : <div className="row"><Btn onClick={test} disabled={busy}>Send a test</Btn></div>}</>}
+        {mode === 'online' ? <p className="small muted foot">Away from your computer, reminders are sent once a day at about 7:00: a morning one set between 5:00 and 7:00 arrives then. Evening ones come only while the app runs on your computer.</p> : <div className="row"><Btn onClick={test} disabled={busy}>Send a test</Btn></div>}</>}
       {err && <p className="warnline" role="alert"><WarningCircle />{err}</p>}
     </>}
     {mode === 'local' && !why && <p className="small muted foot">On this computer, reminders come while the app is running. On your phone, turn them on in the online app.</p>}

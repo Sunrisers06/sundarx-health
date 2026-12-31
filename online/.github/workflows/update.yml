@@ -1,7 +1,7 @@
 # Lives in the private data repository. It reads Garmin with the code of the public one.
 name: Update from Garmin
 on:
-  schedule: [{ cron: '7 * * * *' }]
+  schedule: [{ cron: 'DAILY' }] # once a day at 7:00 your time. GitHub counts in UTC and can start a little late
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: update, cancel-in-progress: false }

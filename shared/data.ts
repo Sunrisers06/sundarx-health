@@ -2,7 +2,9 @@ import type { Activity, AppData, AppState, Day, Profile, Sport } from './types.t
 import { defaultState } from './defaults.ts'
 import type { Store } from './store.ts'
 
-export interface Meta { full: boolean; daysThrough: string | null; lastSync: string | null; profile: Profile }
+export interface Meta { full: boolean; daysThrough: string | null; lastSync: string | null; profile: Profile
+  /** Which version of the health fields is stored, and the first day read with it. Older days are read a piece at a time. */
+  healthV?: number; back?: string }
 const META: Meta = { full: false, daysThrough: null, lastSync: null, profile: {} }
 export const meta = async (s: Store): Promise<Meta> => { const m = { ...META, ...(await s.get<Meta>('meta')) }; return { ...m, profile: { ...m.profile } } }
 export async function byYear<T>(s: Store, prefix: string) { return (await Promise.all((await s.list(prefix)).map(k => s.get<T[]>(k)))).flatMap(x => x ?? []) }

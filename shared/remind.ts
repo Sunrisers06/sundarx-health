@@ -27,6 +27,11 @@ export function clockIn(tz: string, now: Date) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]))
   return { day: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) }
 }
+/** A time of day in your time zone as a daily GitHub schedule, which counts in UTC. */
+export function cronAt(tz: string, time: string, now = new Date()) {
+  const [h, m] = time.split(':').map(Number), min = (((h * 60 + m - clockIn(tz, now).min + clockIn('UTC', now).min) % 1440) + 1440) % 1440
+  return `${min % 60} ${Math.floor(min / 60)} * * *`
+}
 const minutes = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 export type Kind = 'morning' | 'evening'
 /** What should go out now: from its time until two hours later, once a day. */

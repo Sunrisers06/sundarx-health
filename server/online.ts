@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DIR, git, linked, mirror } from './mirror.ts'
 import { localStore } from './store.ts'
+import { cronAt } from '../shared/remind.ts'
 
 /* npm run online: connects this computer to your private data repository and fills it. Safe to run again. */
 const code = /github\.com[/:](.+?)(?:\.git)?$/.exec(execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim())?.[1]
@@ -21,11 +22,13 @@ try { await git('fetch', '-q', 'origin') } catch { throw new Error(`Could not op
 if (await git('ls-remote', '--heads', 'origin', 'main')) await git('reset', '-q', '--hard', 'origin/main')
 
 const put = (f: string, text: string) => { const to = path.join(DIR, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, text) }
-put('.github/workflows/update.yml', fs.readFileSync('online/.github/workflows/update.yml', 'utf8').replaceAll('\r\n', '\n').replace('CODE_REPO', code))
+const at = path.join(DIR, 'data/zone.json')
+if (!fs.existsSync(at)) put('data/zone.json', JSON.stringify(Intl.DateTimeFormat().resolvedOptions().timeZone))
+const zone = JSON.parse(fs.readFileSync(at, 'utf8')) as string
+put('.github/workflows/update.yml', fs.readFileSync('online/.github/workflows/update.yml', 'utf8').replaceAll('\r\n', '\n').replace('CODE_REPO', code).replace('DAILY', cronAt(zone, '07:00')))
 put('.gitattributes', '* -text\n')
 put('README.md', `# My running and health data\n\nKeep this repository private. The app in \`${code}\` reads and fills it.\n`)
-if (!fs.existsSync(path.join(DIR, 'data/zone.json'))) put('data/zone.json', JSON.stringify(Intl.DateTimeFormat().resolvedOptions().timeZone))
 await git('add', '-A')
 if (await git('status', '--porcelain')) { await git('commit', '-qm', 'Set up'); await git('push', '-q', '-u', 'origin', 'main') }
 await mirror(await localStore())
-console.log(`Your data is on this computer and in ${repo}.`)
+console.log(`Your data is on this computer and in ${repo}. GitHub reads Garmin once a day at 7:00, ${zone} time.`)

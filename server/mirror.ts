@@ -4,6 +4,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import type { AppState } from '../shared/types.ts'
 import type { Store } from '../shared/store.ts'
+import type { Meta } from '../shared/data.ts'
 import { fileStore } from './files.ts'
 
 /* Your data is on this computer and in the private data repository on GitHub. This keeps the two the same.
@@ -38,6 +39,10 @@ export async function meet(a: Store, b: Store) {
   for (const k of mine) if (!theirs.has(k)) await b.put(k, await a.get(k))
   for (const k of theirs) if (!mine.has(k)) await a.put(k, await b.get(k))
   if (!await b.get('meta')) await b.put('meta', await a.get('meta'))
+  // Both have the same days now, so the older years need to be read from Garmin on one side only.
+  const [x, y] = [await a.get<Partial<Meta>>('meta'), await b.get<Partial<Meta>>('meta')], far = (m: Partial<Meta> | null, o: Partial<Meta> | null) => !!m?.back && ((m.healthV ?? 0) > (o?.healthV ?? 0) || (m.healthV === o?.healthV && m.back < (o?.back ?? '9')))
+  if (far(x, y)) await b.put('meta', { ...y, healthV: x!.healthV, back: x!.back })
+  else if (x && far(y, x)) await a.put('meta', { ...x, healthV: y!.healthV, back: y!.back })
 
   const here = await a.get<AppState>('state'), there = await b.get<AppState>('state'), bare = (s: AppState | null) => s && { ...s, rev: 0 }
   const both = here && there ? join3(await a.get('met'), bare(here), bare(there)) as AppState : bare(here ?? there)

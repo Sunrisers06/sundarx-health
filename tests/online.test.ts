@@ -58,6 +58,9 @@ describe('phone and computer', () => {
     for (const s of [pc, web]) { expect((await s.get<{ id: number }[]>('acts_2027'))!.map(a => a.id).sort()).toEqual([1, 2, 3]); expect(await s.list('stream_')).toEqual(['stream_1', 'stream_3']); expect((await readState(s)).settings.yearTarget).toBe(1200) }
     expect(await web.get('acts_2027')).toContainEqual({ id: 1, km: 5, name: 'x', hist: { a: 1 } }); expect(await web.get('meta')).toEqual({ full: true })
     const put = [vi.spyOn(pc, 'put'), vi.spyOn(web, 'put')]; await meet(pc, web); for (const p of put) expect(p).not.toHaveBeenCalled()
+    // older years read on one side count for the other
+    const m = { full: true, daysThrough: '2027-01-01', lastSync: null, profile: {} }; await pc.put('meta', { ...m, healthV: 2, back: '2020-01-01' }); await web.put('meta', { ...m, daysThrough: '2027-01-02' }); await meet(pc, web)
+    expect(await web.get('meta')).toEqual({ ...m, daysThrough: '2027-01-02', healthV: 2, back: '2020-01-01' }); await web.put('meta', { ...m, healthV: 2, back: '2019-01-01' }); await meet(pc, web); expect(await pc.get('meta')).toMatchObject({ back: '2019-01-01' })
     // the phone changes one thing, the computer another
     const a = await readState(web); a.settings.sleepGoal = 7; await writeState(web, a); const b = await readState(pc); b.settings.yearTarget = 1300; const saved = await writeState(pc, b); await meet(pc, web)
     for (const s of [pc, web]) expect((await readState(s)).settings).toMatchObject({ sleepGoal: 7, yearTarget: 1300 }); expect((await readState(pc)).rev).toBeGreaterThan(saved!.rev)

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, ArrowsClockwise, Eye, Gift, Mountains, XCircle } from '@phosphor-icons/react'
+import { ArrowRight, ArrowsClockwise, Eye, Gift, Mountains, Ruler, XCircle } from '@phosphor-icons/react'
 import type { PlanEdits } from '../shared/types.ts'
 import { addDays, DAYS, DAYS_LONG, monthOf, range, short, weekday, weekStart } from '../shared/dates.ts'
 import { BIG_STEPS, buildPlan, freeze, KIND_NAME, kmOn, longestRecent, outlook, type Plan } from '../shared/plan.ts'
@@ -14,6 +14,31 @@ type Big = NonNullable<PlanEdits['big']>
 const EVERY: [string, string][] = [['1', 'Every week'], ['2', 'Every 2 weeks'], ['4', 'Once a month']]
 const far = (k: number) => (k > 21 ? '21 km' : `${k} km`)
 const longs = (p: Plan, from: string) => [...p.byDate.values()].filter(x => x.kind === 'long' && x.d >= from && x.km > 0 && !x.paused && !x.pre).sort((a, b) => a.d.localeCompare(b.d))
+
+type Rhythm = NonNullable<PlanEdits['rhythm']>
+const HUE = { long: 'blue', test: 'yellow', race: 'pink', tempo: 'pink', easy: 'green', off: '' } as const
+/** Fixed distances: most runs, recovery runs and the long run. The year target follows from them. */
+export function Distances() {
+  const { state, plan, runs, today, update } = useApp(), s = state.settings, old = state.plan.rhythm, [main, setMain] = useState(old?.main ?? 5), [easy, setEasy] = useState(old?.easy ?? 3), [long, setLong] = useState(old?.long ?? 8)
+  const same = old?.main === main && old.easy === easy && old.long === long, y0 = `${s.year}-01-01`
+  // Days off you chose stay. Distances you changed by hand on days ahead give way to the new ones.
+  const mine = Object.keys(state.plan.overrides).filter(d => d >= today && state.plan.overrides[d].km > 0 && ['easy', 'long'].includes(state.plan.overrides[d].kind) && kmOn(runs, d) < 0.5)
+  const make = (p: PlanEdits, r: Rhythm | undefined) => { freeze(plan, p, s, today); for (const d of mine) { delete p.overrides[d]; if (p.works) delete p.works[d] } delete p.block; if (r) p.rhythm = r; else delete p.rhythm }
+  const next = (): Rhythm => ({ main, easy, long, from: today, was: old?.was ?? s.yearTarget })
+  const trial = useMemo(() => { if (same) return { p: plan, e: state.plan }; const e = structuredClone(state.plan); make(e, next()); return { p: buildPlan(s, e, runs, today), e } }, [main, easy, long, state.plan, plan, runs, today]) // eslint-disable-line
+  const at = trial.p.weeks.findIndex(w => addDays(w.start, 6) >= today), weeks = trial.p.weeks.slice(Math.max(0, at), Math.max(0, at) + 8), year = outlook(trial.p, s, trial.e, runs, today).forecast, target = Math.max(50, Math.floor(year / 50) * 50)
+  const count = (k: (x: Plan['weeks'][number]['sessions'][number]) => boolean) => [...trial.p.byDate.values()].filter(x => x.d >= y0 && x.d >= today && !x.paused && x.km > 0 && k(x)).length
+  const pick = (label: string, hint: string, v: number, set: (n: number) => void, xs: [number, string][]) => <div className="field col"><b>{label}</b><div className="chips">{xs.map(([k, t]) => <button type="button" key={k} aria-pressed={k === v} onClick={() => set(k)}>{t}</button>)}</div><small>{hint}</small></div>
+  return <Card title="Your run distances" icon={<Ruler />} className="pmwide" side={old && <span className="tag good">On</span>}><p className="lead">Choose how far you run. The plan sets the days, the recovery runs and the lighter weeks.</p>
+    <div className="pmpick">{pick('Most runs', 'Easy, under your ceiling', main, setMain, [[4, '4 km'], [5, '5 km'], [6, '6 km']])}{pick('Recovery runs', 'After the long run, and between', easy, setEasy, [[2, '2 km'], [3, '3 km'], [4, '4 km']].filter(([k]) => (k as number) < main) as [number, string][])}{pick('Long run', `Every ${DAYS_LONG[s.longDay]}`, long, setLong, [[7, '6 to 7 km'], [8, '7 to 8 km'], [10, '9 to 10 km']])}</div>
+    <div className="pmweeks" role="table" aria-label="The next eight weeks"><div role="row" className="pmhead"><span role="columnheader">Week</span>{[1, 2, 3, 4, 5, 6, 0].map(d => <span role="columnheader" key={d}>{DAYS[d]}</span>)}<span role="columnheader">km</span></div>
+      {weeks.map(w => <div role="row" key={w.start}><span role="rowheader">{short(w.start)}{w.light && <small>lighter</small>}</span>{range(w.start, addDays(w.start, 6)).map(d => { const x = trial.p.byDate.get(d), did = d <= today ? kmOn(runs, d) : 0, k = did >= 0.5 ? did : x && !x.paused && d >= today ? x.km : 0; return <span role="cell" key={d} className={cx('bk', k > 0 && x && (HUE[x.kind] || 'green'), k > 0 && x?.kind === 'easy' && k <= easy + 0.2 && 'soft')} data-tip={k > 0 && x ? `${dayLong(d)}\n${did >= 0.5 ? 'Run' : x.kind === 'easy' && k <= easy ? 'Recovery run' : KIND_NAME[x.kind]}, ${km(k)} km` : undefined}>{k > 0 ? km(k) : '–'}</span> })}<b role="cell">{km(range(w.start, addDays(w.start, 6)).reduce((n, d) => { const did = d <= today ? kmOn(runs, d) : 0, x = trial.p.byDate.get(d); return n + (did >= 0.5 ? did : x && !x.paused && d >= today ? x.km : 0) }, 0))}</b></div>)}</div>
+    <ul className="legend inline pmkey"><li><u className="k green" />Easy run</li><li><u className="k soft" />Recovery</li><li><u className="k blue" />Long run</li><li><u className="k yellow" />MAF test</li></ul>
+    <dl className="change"><div><dt>Rest of {s.year}</dt><dd><b>{count(x => x.kind !== 'long' && x.km > easy)} runs of about {main} km, {count(x => x.kind === 'long')} long, {count(x => x.kind === 'easy' && x.km <= easy)} recovery</b></dd></div><div><dt>Year target</dt><dd>{same ? null : <>{int(s.yearTarget)} km<ArrowRight weight="bold" size={14} /></>}<b>{int(same ? s.yearTarget : target)} km</b></dd></div></dl>
+    {!same && mine.length > 0 && <p className="small muted pmhot">{mine.length} {mine.length === 1 ? 'distance' : 'distances'} you changed by hand will follow the new plan. Days off stay.</p>}
+    <div className="row end">{old && <Btn onClick={() => update('Back to the plan from your year target', q => { make(q.plan, undefined); if (old.was) q.settings.yearTarget = old.was })}>Turn off</Btn>}<Btn kind="main" disabled={same} onClick={() => update(`Most runs are ${main} km now`, q => { make(q.plan, next()); q.settings.yearTarget = target })}>{old ? 'Save change' : 'Put it in my plan'}</Btn></div>
+    <details className="pmwhy"><summary>Why like this</summary><p>Three weeks build and the fourth is lighter. A week is at most about 15% bigger than the one before, or 70% of your fullest week of the past eight, so a quiet month starts with more recovery runs. The long run grows by at most 10% over your longest run of the past 30 days. In a <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110" target="_blank" rel="noreferrer">study of 5,205 runners</a>, bigger jumps came with more injuries. The week limits are this app’s own choice. Miss some weeks, and the plan gets smaller by itself.</p></details></Card>
+}
 
 /** Grow the long run to 10, 15 or 21 km, then keep it weekly, every two weeks or monthly. */
 export function LongGoal() {

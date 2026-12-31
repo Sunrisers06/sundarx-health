@@ -1,12 +1,12 @@
 import type { Activity, Day, Stream } from '../shared/types.ts'
 import { addDays, localToday, range } from '../shared/dates.ts'
-import { byYear, meta, sportOf } from '../shared/data.ts'
+import { byYear, meta, sportOf, type Meta } from '../shared/data.ts'
 import * as garmin from './garmin.ts'
 import type { Store } from '../shared/store.ts'
 import { signature } from '../shared/routematch.ts'
 import { FLOW_V, flowOf } from '../shared/mafview.ts'
 
-const HISTORY = 400 // days of health data to import
+const HISTORY = 400 // days of health data to import first; the older years follow when the run files are read
 export interface Progress { step: 'activities' | 'health' | 'runs' | 'done'; done: number; total: number; lastSync: string | null }
 
 async function merge<T>(s: Store, prefix: string, items: T[], id: (x: T) => string | number, year: (x: T) => string) {
@@ -22,7 +22,8 @@ const saveDays = (s: Store, xs: Day[]) => merge(s, 'days_', xs, x => x.d, x => x
 
 /** Works for a few seconds, saves, and reports. The page calls again until it is done, so a page can show how far it is. */
 async function step(s: Store, today: string, fresh: number): Promise<Progress> {
-  const m = await meta(s), until = Date.now() + 8000
+  const m = await meta(s), until = Date.now() + 8000, first = addDays(today, -HISTORY)
+  if (m.healthV !== garmin.HEALTH_V) { m.healthV = garmin.HEALTH_V; m.back = m.daysThrough ? addDays(today, 1) : first; await s.put('meta', m) }
   if (!m.lastSync || !m.full || Date.now() - Date.parse(m.lastSync) > fresh) {
     const known = new Set((await byYear<Activity>(s, 'acts_')).map(a => a.id))
     for (let start = 0; ; start += 100) {
@@ -32,10 +33,11 @@ async function step(s: Store, today: string, fresh: number): Promise<Progress> {
       if (p.count < 100 || (m.full && p.items.some(a => known.has(a.id)))) break
     }
     m.full = true; m.lastSync = new Date().toISOString()
-    m.profile.age = await garmin.age(addDays(today, -1)) ?? m.profile.age
+    const { age, ...fit } = await garmin.ages(addDays(today, -1))
+    m.profile.age = age ?? m.profile.age
+    if (fit.fitAge) await saveDays(s, [{ d: addDays(today, -1), ...fit }])
     await s.put('meta', m)
   }
-  const first = addDays(today, -HISTORY)
   let from = m.daysThrough ? addDays(m.daysThrough, -2) : first // the last days may still change
   if (m.daysThrough !== today || !(await s.get('healthAt')) || Date.now() - (await s.get<number>('healthAt'))! > fresh) {
     while (from <= today) {
@@ -61,7 +63,24 @@ async function step(s: Store, today: string, fresh: number): Promise<Progress> {
     }
   }
   const left = todo.length - n
-  return { step: left && !rest ? 'runs' : 'done', done: want.length - left, total: want.length, lastSync: m.lastSync }
+  if (left && !rest) return { step: 'runs', done: want.length - left, total: want.length, lastSync: m.lastSync }
+  const older = await fillDays(s, m, today, until)
+  return older ? { step: 'health', ...older, lastSync: m.lastSync } : { step: 'done', done: want.length - left, total: want.length, lastSync: m.lastSync }
+}
+/** Reads health back to your first activity, newest first, twelve weeks at a time. Null when nothing is left, or when Garmin asks for a break. */
+async function fillDays(s: Store, m: Meta, today: string, until: number) {
+  const oldest = (await byYear<Activity>(s, 'acts_')).reduce((d, a) => (a.start.slice(0, 10) < d ? a.start.slice(0, 10) : d), addDays(today, -HISTORY))
+  if (Date.now() < (await s.get<number>('daysAfter') ?? 0)) return null
+  while (m.back! > oldest) {
+    if (Date.now() > until) return { done: range(m.back!, today).length, total: range(oldest, today).length }
+    const to = addDays(m.back!, -1), from = addDays(to, -83) > oldest ? addDays(to, -83) : oldest
+    try { await saveDays(s, [...await garmin.dayWindow(from, to), ...await garmin.weights(from, to)]) } catch (e) {
+      if (!(e instanceof garmin.GarminError) || e.status !== 429) throw e
+      await s.put('daysAfter', Date.now() + 20 * 60_000); return null
+    }
+    m.back = from; await s.put('meta', m)
+  }
+  return null
 }
 async function readRun(s: Store, a: Activity) {
   const { stream, ...found } = await garmin.fit(a.id)

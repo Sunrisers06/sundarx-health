@@ -22,7 +22,7 @@ export interface Series { name: string; hue: string; v?: (number | null)[]; pts?
 export interface Panel { h: number; series: Series[]; fmt: (v: number) => string; title?: string; zero?: boolean; invert?: boolean; pace?: boolean; refs?: { v: number; text: string; left?: boolean }[]; lo?: number; hi?: number }
 
 /** One or more panels above each other on the same dates. `ticksAt` replaces the dates below, for charts over beats or minutes. `mark` draws an upright line. */
-export function TimeChart({ dates, panels, label, when = dateLong, ticksAt, mark }: { dates: string[]; panels: Panel[]; label: string; when?: (d: string) => string; ticksAt?: { i: number; text: string }[]; mark?: { i: number; text: string } }) {
+export function TimeChart({ dates, panels, label, when = dateLong, ticksAt, mark, none = 'Not enough runs in this period.' }: { none?: string; dates: string[]; panels: Panel[]; label: string; when?: (d: string) => string; ticksAt?: { i: number; text: string }[]; mark?: { i: number; text: string } }) {
   const [ref, w] = useWidth<HTMLDivElement>(), [at, setAt] = useState<number | null>(null)
   const L = 46, R = 8, x = (i: number) => L + 6 + (i / Math.max(1, dates.length - 1)) * (w - L - R - 6)
   const known = useMemo(() => { const s = new Set<number>(); for (const p of panels) for (const q of p.series) { q.v?.forEach((v, i) => v != null && s.add(i)); q.pts?.forEach(o => s.add(o.i)) } return [...s].sort((a, b) => a - b) }, [panels])
@@ -51,7 +51,7 @@ export function TimeChart({ dates, panels, label, when = dateLong, ticksAt, mark
     {mark && <g><line x1={x(mark.i)} x2={x(mark.i)} y1={geo[0].y0} y2={bottom} className="refline" /><text x={x(mark.i) + 6} y={bottom - 8} className="ax">{mark.text}</text></g>}
     {(ticksAt ?? dateTicks(dates, Math.max(2, Math.floor((w - L) / 74)))).filter(t => x(t.i) < w - 6).map(t => <text key={t.i} x={Math.min(w - 16, x(t.i))} y={bottom + 20} textAnchor={t.i === 0 ? 'start' : 'middle'} className="ax">{t.text}</text>)}
   </>, [w, panels, dates]) // eslint-disable-line
-  if (known.length < 2) return <div ref={ref} className="empty small"><p>Not enough runs in this period.</p></div>
+  if (known.length < 2) return <div ref={ref} className="empty small"><p>{none}</p></div>
   const near = (px: number) => { let lo = 0, hi = known.length - 1; const i = ((px - L - 6) / (w - L - R - 6)) * (dates.length - 1); while (hi - lo > 1) { const m = (lo + hi) >> 1; if (known[m] < i) lo = m; else hi = m } return Math.abs(known[lo] - i) <= Math.abs(known[hi] - i) ? lo : hi }
   const i = at == null ? null : known[Math.min(at, known.length - 1)], jump = Math.max(1, Math.round(known.length / 80))
   const key = (e: KeyboardEvent) => { const n = e.key === 'ArrowRight' ? jump : e.key === 'ArrowLeft' ? -jump : 0; if (n) { e.preventDefault(); setAt(v => Math.min(known.length - 1, Math.max(0, (v ?? known.length - 1) + n))) } }
