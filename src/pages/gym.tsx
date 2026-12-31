@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Barbell, CheckCircle, Plus } from '@phosphor-icons/react'
+import { ArrowRight, Barbell, CheckCircle, Play, Plus } from '@phosphor-icons/react'
 import type { GymPart, GymSession, GymSet } from '../../shared/types.ts'
 import { addDays, short, weekStart } from '../../shared/dates.ts'
-import { doneBefore, mixOf, MOVES, movesAt, MUSCLE_IDS, MUSCLES, nextGym, PART_NAME, RUN_MUSCLES, setsPer, stageOf, STAGES } from '../../shared/gym.ts'
+import { doneBefore, mixOf, MOVES, movesAt, MUSCLE_IDS, MUSCLES, nextGym, PART_NAME, RUN_MUSCLES, setsPer, SOURCE, stageOf, STAGES, type PlanNo } from '../../shared/gym.ts'
 import { useApp } from '../store.tsx'
 import { Btn, Card, cx, Tabs } from '../ui.tsx'
 import { int, km, uid } from '../format.ts'
@@ -10,21 +10,24 @@ import { PageHead } from '../head.tsx'
 import { go } from '../shell.tsx'
 import { allMuscles, BodyMap } from '../body.tsx'
 import { GymRules, Log, useDraft, useGymDay, volume, WeekBodies, WorkView } from '../gymday.tsx'
+import { Guide } from '../workout.tsx'
 import { dayLong } from './shared.tsx'
 
 /** One of the two workouts, as it will be the next time. */
 function Workout({ onLog }: { onLog: (g: GymSession) => void }) {
-  const { state, plan, today } = useApp(), soon = nextGym(plan, state, today, today), [part, setPart] = useState<GymPart>(soon?.part ?? 'lower'), g = nextGym(plan, state, today, today, part), draft = useDraft()
-  return <Card title={PART_NAME[part]} className="gwide" side={<Tabs label="Workout" value={part} onChange={setPart} options={[['lower', 'Lower'], ['upper', 'Upper']]} />}>
-    {g ? <><div className="gnext"><p><b>{g.d === today ? 'Today' : dayLong(g.d)}</b>, about {g.min} minutes. Step {g.stage + 1} of {STAGES.length}: {STAGES[g.stage].name.toLowerCase()}</p><Btn kind="main" onClick={() => onLog(structuredClone(draft(g)))}>{g.d === today ? 'Log it' : 'I did it today'}</Btn></div>
-      <WorkView key={part} g={g}><GymRules g={g} /></WorkView></> : <p className="muted">No {PART_NAME[part].toLowerCase()} workout in the next six weeks.</p>}</Card>
+  const { state, plan, today } = useApp(), soon = nextGym(plan, state, today, today), [part, setPart] = useState<GymPart>(soon?.part ?? 'lower'), [no, setNo] = useState<PlanNo>(soon?.no ?? 1), g = nextGym(plan, state, today, today, part, no), draft = useDraft(), [on, setOn] = useState(false)
+  return <Card title={`${PART_NAME[part]} ${no}`} className="gwide" side={<><Tabs label="Plan" value={String(no) as '1' | '2'} onChange={v => setNo(Number(v) as PlanNo)} options={[['1', 'Plan 1'], ['2', 'Plan 2']]} /><Tabs label="Workout" value={part} onChange={setPart} options={[['upper', 'Upper'], ['lower', 'Lower']]} /></>}>
+    {g ? <><div className="gnext"><p><b>{g.d === today ? 'Today' : dayLong(g.d)}</b>, about {g.min} minutes. Step {g.stage + 1} of {STAGES.length}: {STAGES[g.stage].name.toLowerCase()}</p><div className="row"><Btn onClick={() => onLog(structuredClone(draft(g)))}>{g.d === today ? 'Log it' : 'I did it today'}</Btn><Btn kind="main" onClick={() => setOn(true)}><Play weight="fill" />{g.d === today ? 'Start workout' : 'Start it now'}</Btn></div></div>
+      {on && <Guide g={g} onClose={() => setOn(false)} />}
+      <p className="small muted">Plan 1 one week, plan 2 the next. Exercises, sets and repetitions from <a className="link" href={SOURCE} target="_blank" rel="noreferrer">PureGym’s upper lower split</a>, with fewer sets at the start.</p>
+      <WorkView key={part + no} g={g}><GymRules g={g} /></WorkView></> : <p className="muted">No {PART_NAME[part].toLowerCase()} workout in the next six weeks.</p>}</Card>
 }
 /** From slow to hard, and how much every muscle gets at each step. */
 function Steps() {
   const { state, today } = useApp(), tomorrow = addDays(today, 1), n = Math.min(doneBefore(state.gym, 'lower', tomorrow), doneBefore(state.gym, 'upper', tomorrow)), at = stageOf(n), [sel, setSel] = useState(at), x = STAGES[sel]
-  const per = setsPer([{ moves: movesAt('lower', sel), sets: x.sets }, { moves: movesAt('upper', sel), sets: x.sets }]), top = Math.max(...Object.values(per)), ms = [...MUSCLE_IDS].sort((a, b) => per[b] - per[a])
+  const per = setsPer(([1, 2] as const).flatMap(no => (['lower', 'upper'] as const).map(p => ({ moves: movesAt(p, no), sets: x.sets, small: x.small })))), top = Math.max(...Object.values(per)), ms = [...MUSCLE_IDS].sort((a, b) => per[b] - per[a])
   return <Card title="From slow to hard" className="gwide"><div className="ghard"><ol className="gsteps">{STAGES.map((y, i) => <li key={y.name}><button type="button" aria-pressed={i === sel} className={cx(i === at && 'now', i < at && 'done')} onClick={() => setSel(i)}><span className="num">{i < at ? <CheckCircle size={20} /> : i + 1}</span><span><b>{y.name}{i === at && <i className="tag">you are here</i>}</b><small>{i ? `After ${y.from} of each workout` : 'The first two of each workout'}</small>{i === sel && <span>{y.text}</span>}</span></button></li>)}</ol>
-      <div><h3>Sets a week for every muscle</h3><ul className="cover">{ms.map(m => <li key={m} data-tip={`${MUSCLES[m][0]}\n${MUSCLES[m][1]}`} tabIndex={0}><span>{MUSCLES[m][0]}</span><div><i style={{ width: `${(per[m] / top) * 100}%` }} /></div><b>{km(per[m])}</b>{RUN_MUSCLES.includes(m) ? <em>+ runs</em> : <em />}</li>)}</ul><p className="small muted">A muscle an exercise is made for counts one, a helping muscle a half. When every set reaches the top number, the app adds 2.5 kg and starts again from the low one.</p></div></div></Card>
+      <div><h3>Sets a week for every muscle</h3><ul className="cover">{ms.map(m => <li key={m} data-tip={`${MUSCLES[m][0]}\n${MUSCLES[m][1]}`} tabIndex={0}><span>{MUSCLES[m][0]}</span><div><i style={{ width: `${(per[m] / top) * 100}%` }} /></div><b>{km(per[m] / 2)}</b>{RUN_MUSCLES.includes(m) ? <em>+ runs</em> : <em />}</li>)}</ul><p className="small muted">Average of both plans. A muscle an exercise is made for counts one, a helping muscle a half. When every set reaches the top number, the app adds 2.5 kg and starts again from the low one.</p></div></div></Card>
 }
 
 export function Gym(_: { arg: string }) {

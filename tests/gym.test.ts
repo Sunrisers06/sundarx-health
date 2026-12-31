@@ -3,7 +3,7 @@ import { defaultState } from '../shared/defaults.ts'
 import { addDays, weekday, weekStart } from '../shared/dates.ts'
 import { ics, gearOf, sessions } from '../shared/coach.ts'
 import { points, restKept, weekTasks } from '../shared/game.ts'
-import { bestMix, gymDay, gymOn, mix, mixOf, moveRole, MOVES, movesAt, MUSCLE_IDS, nextGym, nextSets, setMix, setPlan, setsPer, STAGES, swapGym, type Mix } from '../shared/gym.ts'
+import { bestMix, gymDay, gymOn, mix, mixOf, moveRole, MOVES, movesAt, MUSCLE_IDS, nextGym, nextSets, planNo, PLANS, setMix, setPlan, setsPer, STAGES, swapGym, type Mix } from '../shared/gym.ts'
 import { buildPlan, outlook } from '../shared/plan.ts'
 import { evening, morning } from '../shared/remind.ts'
 import { fitWeek } from '../shared/surprise.ts'
@@ -55,25 +55,33 @@ describe('four runs, two gym days, one rest day', () => {
 
 describe('workouts', () => {
   it('start light, add reps, then 2.5 kg, and repeat in a lighter week', () => {
-    expect(nextSets([], 'lower', '2027-01-06', 0, 2)).toHaveLength(10); expect(first([], 'upper', '2027-01-08')).toMatchObject({ reps: 8, kg: 0 })
+    expect(nextSets([], 'lower', '2027-01-06', 0, 2)).toHaveLength(14); expect(first([], 'upper', '2027-01-08')).toMatchObject({ reps: 10, kg: 0 })
     const at = (reps: number[], kg = 10) => [log('2027-01-08', 'upper', reps.map(r => ({ ex: MOVES.upper[0].ex, reps: r, kg })))]
-    expect(first(at([9, 10]), 'upper', '2027-01-15')).toMatchObject({ reps: 10, kg: 10 }); expect(first(at([12, 12]), 'upper', '2027-01-15')).toMatchObject({ reps: 8, kg: 12.5 })
+    expect(first(at([10, 11]), 'upper', '2027-01-15')).toMatchObject({ reps: 11, kg: 10 }); expect(first(at([12, 12]), 'upper', '2027-01-15')).toMatchObject({ reps: 10, kg: 12.5 })
     expect(first(at([12, 11]), 'upper', '2027-01-15')).toMatchObject({ reps: 12, kg: 10 }); expect(first(at([12, 12]), 'upper', '2027-01-15', 2, true)).toMatchObject({ reps: 12, kg: 10 })
   })
-  it('go down a little after three weeks without one', () => { const g = [log('2027-01-08', 'upper', [{ ex: MOVES.upper[0].ex, reps: 12, kg: 20 }])]; expect(first(g, 'upper', '2027-02-05')).toMatchObject({ reps: 8, kg: 17.5 }) })
+  it('go down a little after three weeks without one', () => { const g = [log('2027-01-08', 'upper', [{ ex: MOVES.upper[0].ex, reps: 12, kg: 20 }])]; expect(first(g, 'upper', '2027-02-05')).toMatchObject({ reps: 10, kg: 17.5 }) })
   it('never put weight on a plank, and stop at the top number', () => {
-    const g = [log('2027-01-06', 'lower', [{ ex: 'Side plank', reps: 40, kg: 0 }])]; expect(nextSets(g, 'lower', '2027-01-13', 0, 1).at(-1)).toEqual({ ex: 'Side plank', reps: 40, kg: 0 })
+    const g = [log('2027-01-06', 'lower', [{ ex: 'Side plank', reps: 30, kg: 0 }])]; expect(nextSets(g, 'lower', '2027-01-13', 0, 1, false, 2).find(x => x.ex === 'Side plank')).toEqual({ ex: 'Side plank', reps: 30, kg: 0 })
   })
-  it('add exercises and sets step by step, and get heavy last', () => {
-    const n = STAGES.map((x, i) => (['lower', 'upper'] as const).map(p => nextSets([], p, today, i, x.sets).length)); expect(n).toEqual([[10, 10], [12, 12], [18, 18], [18, 18]])
-    const ex = MOVES.lower[0].ex, g = [log('2027-04-01', 'lower', [{ ex, reps: 10, kg: 20 }])], at = (stage: number) => nextSets(g, 'lower', '2027-04-08', stage, 3).find(x => x.ex === ex); expect(at(2)).toMatchObject({ reps: 11, kg: 20 }); expect(at(3)).toMatchObject({ reps: 5, kg: 22.5 })
+  it('take turns, a week each, from the first week with a workout', () => {
+    const a = mixed(q => { q.settings.gymFrom = '2027-01-01' }), p = plan(a); a.settings.gymFrom = '2027-01-01'; a.settings.gymDays = [4, 1]; a.settings.offDays = [5, 4, 1]
+    expect(['2027-01-04', '2027-01-07', '2027-01-10', '2027-01-11', '2027-01-14', '2027-01-18', '2027-12-30'].map(d => planNo(a.settings, d))).toEqual([1, 1, 1, 2, 2, 1, 2])
+    expect(nextGym(p, a, '2027-01-04', '2027-01-04', 'upper')).toMatchObject({ d: '2027-01-04', no: 1 }); const two = nextGym(p, a, '2027-01-04', '2027-01-04', 'lower', 2)!; expect(two).toMatchObject({ d: '2027-01-14', no: 2 }); expect(two.moves[0].ex).toBe('Deadlift')
+  })
+  it('keep the weight of an exercise over the other plan’s week', () => {
+    const g = [log('2027-01-14', 'lower', [{ ex: 'Deadlift', reps: 12, kg: 20 }]), log('2027-01-07', 'lower', [{ ex: 'Barbell squat', reps: 12, kg: 20 }])]
+    expect(nextSets(g, 'lower', '2027-01-21', 0, 2, false, 1)[0]).toEqual({ ex: 'Barbell squat', reps: 10, kg: 22.5 }); expect(nextSets(g, 'lower', '2027-01-28', 0, 2, false, 2)[0]).toEqual({ ex: 'Deadlift', reps: 10, kg: 22.5 })
+  })
+  it('add sets step by step, and get heavy last', () => {
+    const n = STAGES.map((x, i) => (['lower', 'upper'] as const).map(p => nextSets([], p, today, i, x.sets).length)); expect(n).toEqual([[14, 10], [17, 13], [20, 15], [20, 15]])
+    const ex = MOVES.lower[0].ex, g = [log('2027-04-01', 'lower', [{ ex, reps: 11, kg: 20 }])], at = (stage: number) => nextSets(g, 'lower', '2027-04-08', stage, 3).find(x => x.ex === ex); expect(at(2)).toMatchObject({ reps: 12, kg: 20 }); expect(at(3)).toMatchObject({ reps: 5, kg: 22.5 })
     // Once heavy, 8 of 8 is the next step up.
     expect(nextSets([log('2027-04-01', 'lower', [{ ex, reps: 8, kg: 22.5 }])], 'lower', '2027-04-08', 3, 3)[0]).toMatchObject({ reps: 5, kg: 25 })
   })
   it('train every muscle in every week, from the first step on', () => {
-    STAGES.forEach((x, i) => { const per = setsPer([{ moves: movesAt('lower', i), sets: x.sets }, { moves: movesAt('upper', i), sets: x.sets }]); for (const m of MUSCLE_IDS) expect(per[m], `${m} in step ${i + 1}`).toBeGreaterThanOrEqual(2) })
-    // Hip and trunk belong in both workouts from the second step.
-    for (const p of ['lower', 'upper'] as const) { const ms = movesAt(p, 1).flatMap(m => m.main); expect(ms.some(m => m === 'abs' || m === 'obliques')).toBe(true); expect(ms.some(m => m === 'hips' || m === 'glutes')).toBe(true) }
+    for (const no of [1, 2] as const) STAGES.forEach((x, i) => { const per = setsPer((['lower', 'upper'] as const).map(p => ({ moves: movesAt(p, no), sets: x.sets, small: x.small }))); for (const m of MUSCLE_IDS) expect(per[m], `${m} in step ${i + 1} of plan ${no}`).toBeGreaterThanOrEqual(1) })
+    expect((['upper', 'lower'] as const).map(p => ([1, 2] as const).map(no => PLANS[no][p].length))).toEqual([[5, 6], [7, 7]])
   })
   it('grow with the workouts you finished, not with the calendar', () => {
     const a = mixed(), late = '2027-03-01', p = plan(a, late); expect(nextGym(p, a, late, late, 'lower')).toMatchObject({ stage: 0, sets: 2 })

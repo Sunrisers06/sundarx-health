@@ -99,7 +99,7 @@ export function Shell() {
 
   return <div className="stage"><div className="frame">
     <aside className="sidebar">
-      <a className="logo" href="#/today" aria-label="SundarX Health, today"><img src={`${import.meta.env.BASE_URL}icon.svg`} width="42" height="42" alt="" /><i className="wordmark" /></a>
+      <a className="logo" href="#/today" aria-label="SundarX Health, today"><i className="wordmark" /></a>
       <div className="hello"><h1>{hello}<br />{first}</h1><p>{syncText}</p></div>
       <div className="navbox">{nav}</div>
       <div className="orbs">
