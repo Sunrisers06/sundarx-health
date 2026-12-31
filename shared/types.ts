@@ -15,7 +15,11 @@ export interface Activity {
   form?: Form; bests?: Record<string, number>; paces?: number[]
   /** Outline of the route on a 20 by 20 grid, to find the same route again. '' = no outline. */
   sig?: string
+  flow?: Flow | null // null = file read, no heart rate in it
 }
+/** How the heart rate went through a run. `up` = average bpm in each of the first 15 minutes, 0 = not recorded.
+ *  `drift` = % more heartbeats per metre in the second half than in the first, after the warm-up. Only for 20 minutes of running or more. */
+export interface Flow { v: number; up: number[]; drift?: number }
 /** Averages over the running part of one file. Only what the watch recorded; nothing is estimated. */
 export interface Form { power?: number; contact?: number; bounce?: number; ratio?: number; stride?: number; balance?: number; temp?: number } // W, ms, cm, %, m, % left, °C
 
@@ -64,6 +68,12 @@ export interface PlanEdits {
   races?: RaceDay[]
   /** Sessions you picked yourself, by date. */
   works?: Record<string, WorkId>
+  /** Four weeks taken over from the MAF progress page, and the days they changed. */
+  block?: { from: string; to: string; days: string[] }
+  /** Long-run goal: grow to `km`, then run it every 1, 2 or 4 weeks. */
+  big?: { km: number; every: 1 | 2 | 4; from: string }
+  /** Surprise runs: one easy day a week or a month gets a small game. `more` = how often you asked for another, `open` = looked at early. */
+  surprise?: { every: 'week' | 'month'; from: string; more?: Record<string, number>; open?: string[] }
 }
 /** Points and streak weeks already closed when a setting last changed. */
 export interface Bank { through: string; band: number; rest: number; sleep: number; tasks: number; weeks: Record<string, boolean>; goals: Record<number, number> }

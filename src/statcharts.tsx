@@ -19,10 +19,10 @@ function dateTicks(dates: string[], room: number): { i: number; text: string }[]
 const paceTicks = (lo: number, hi: number, n: number) => { const step = [5, 10, 15, 30, 60, 120, 300].find(s => (hi - lo) / s <= n) ?? 600, out: number[] = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v); return out }
 
 export interface Series { name: string; hue: string; v?: (number | null)[]; pts?: { i: number; v: number }[]; gap?: number; as?: 'line' | 'bars' | 'area'; dash?: boolean; fmt?: (v: number) => string }
-export interface Panel { h: number; series: Series[]; fmt: (v: number) => string; title?: string; zero?: boolean; invert?: boolean; pace?: boolean; refs?: { v: number; text: string }[]; lo?: number; hi?: number }
+export interface Panel { h: number; series: Series[]; fmt: (v: number) => string; title?: string; zero?: boolean; invert?: boolean; pace?: boolean; refs?: { v: number; text: string; left?: boolean }[]; lo?: number; hi?: number }
 
-/** One or more panels above each other on the same dates. */
-export function TimeChart({ dates, panels, label, when = dateLong }: { dates: string[]; panels: Panel[]; label: string; when?: (d: string) => string }) {
+/** One or more panels above each other on the same dates. `ticksAt` replaces the dates below, for charts over beats or minutes. `mark` draws an upright line. */
+export function TimeChart({ dates, panels, label, when = dateLong, ticksAt, mark }: { dates: string[]; panels: Panel[]; label: string; when?: (d: string) => string; ticksAt?: { i: number; text: string }[]; mark?: { i: number; text: string } }) {
   const [ref, w] = useWidth<HTMLDivElement>(), [at, setAt] = useState<number | null>(null)
   const L = 46, R = 8, x = (i: number) => L + 6 + (i / Math.max(1, dates.length - 1)) * (w - L - R - 6)
   const known = useMemo(() => { const s = new Set<number>(); for (const p of panels) for (const q of p.series) { q.v?.forEach((v, i) => v != null && s.add(i)); q.pts?.forEach(o => s.add(o.i)) } return [...s].sort((a, b) => a - b) }, [panels])
@@ -39,7 +39,7 @@ export function TimeChart({ dates, panels, label, when = dateLong }: { dates: st
     {panels.map((p, k) => { const g = geo[k], n = Math.max(2, Math.round((g.y1 - g.y0) / 46)); return <g key={k}>
       {(p.pace ? paceTicks(g.lo, g.hi, n) : ticks(g.lo, g.hi, n)).map(v => <g key={v}><line x1={L} x2={w} y1={g.y(v)} y2={g.y(v)} className="grid" /><text x={L - 8} y={g.y(v) + 4} textAnchor="end" className="ax">{p.fmt(v + 0)}</text></g>)}
       {p.title && <text x={L} y={g.y0 - 11} className="ax strong">{p.title}</text>}
-      {p.refs?.map(r => <g key={r.text}><line x1={L} x2={w} y1={g.y(r.v)} y2={g.y(r.v)} className="refline" /><text x={w - 4} y={g.y(r.v) - 6} textAnchor="end" className="ax">{r.text}</text></g>)}
+      {p.refs?.map(r => <g key={r.text}><line x1={L} x2={w} y1={g.y(r.v)} y2={g.y(r.v)} className="refline" /><text x={r.left ? L + 4 : w - 4} y={g.y(r.v) - 6} textAnchor={r.left ? 'start' : 'end'} className="ax">{r.text}</text></g>)}
       {p.series.map(s => { const c = paint(s.hue)
         if (s.pts) return <path key={s.name} d={s.pts.map(o => `M${x(o.i).toFixed(1)},${g.y(o.v).toFixed(1)}h.01`).join('')} stroke={c} strokeWidth={s.pts.length > 250 ? 5 : 7} strokeLinecap="round" opacity=".5" />
         const v = s.v!
@@ -48,7 +48,8 @@ export function TimeChart({ dates, panels, label, when = dateLong }: { dates: st
         const few = v.length <= 61, draw = s.dash ? (q: P[]) => 'M' + q.map(o => `${o[0].toFixed(1)},${o[1].toFixed(1)}`).join('L') : curve
         return <g key={s.name}>{seg.map((q, i) => <g key={i}>{s.as === 'area' && q.length > 1 && <path d={`${curve(q)}L${q.at(-1)![0]},${g.y(0)}L${q[0][0]},${g.y(0)}Z`} fill={c} opacity=".16" />}<path d={q.length > 1 ? draw(q) : undefined} fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={s.dash ? '5 5' : undefined} />{(few || q.length === 1) && q.map((o, j) => <circle key={j} cx={o[0]} cy={o[1]} r={few ? 4 : 2.5} fill={c} className="ringed" />)}</g>)}</g> })}
     </g> })}
-    {dateTicks(dates, Math.max(2, Math.floor((w - L) / 74))).filter(t => x(t.i) < w - 6).map(t => <text key={t.i} x={Math.min(w - 16, x(t.i))} y={bottom + 20} textAnchor={t.i === 0 ? 'start' : 'middle'} className="ax">{t.text}</text>)}
+    {mark && <g><line x1={x(mark.i)} x2={x(mark.i)} y1={geo[0].y0} y2={bottom} className="refline" /><text x={x(mark.i) + 6} y={bottom - 8} className="ax">{mark.text}</text></g>}
+    {(ticksAt ?? dateTicks(dates, Math.max(2, Math.floor((w - L) / 74)))).filter(t => x(t.i) < w - 6).map(t => <text key={t.i} x={Math.min(w - 16, x(t.i))} y={bottom + 20} textAnchor={t.i === 0 ? 'start' : 'middle'} className="ax">{t.text}</text>)}
   </>, [w, panels, dates]) // eslint-disable-line
   if (known.length < 2) return <div ref={ref} className="empty small"><p>Not enough runs in this period.</p></div>
   const near = (px: number) => { let lo = 0, hi = known.length - 1; const i = ((px - L - 6) / (w - L - R - 6)) * (dates.length - 1); while (hi - lo > 1) { const m = (lo + hi) >> 1; if (known[m] < i) lo = m; else hi = m } return Math.abs(known[lo] - i) <= Math.abs(known[hi] - i) ? lo : hi }
@@ -81,6 +82,25 @@ export function Columns({ items, fmt, label, h = 210, hue = 'coral', need, needN
       {need && <path d={'M' + need.map((v, i) => [v, i]).filter(([v]) => v <= top).map(([v, i]) => `${xs(i)},${y(v)}`).join('L')} className="refline" fill="none" />}
     </svg>}
     {a && <Pop x={xs(at!)} w={w} title={a.title} rows={[...a.rows, ...(need && needName ? [[needName, fmt(need[at!])] as [string, string]] : [])]} />}
+  </div>
+}
+
+export interface Pile { key: string; tick?: string; title: string; parts: number[]; rows?: [string, string][] }
+/** Upright bars in parts, the first part at the bottom. `aim` = dashed line for what the first part should reach. */
+export function Stack({ items, hues, names, fmt, label, aim, aimName, h = 230 }: { items: Pile[]; hues: string[]; names: string[]; fmt: (v: number) => string; label: string; aim?: number; aimName?: string; h?: number }) {
+  const [ref, w] = useWidth<HTMLDivElement>(), [at, setAt] = useState<number | null>(null), all = (o: Pile) => o.parts.reduce((a, b) => a + b, 0)
+  const L = 40, top = Math.max(1, aim ?? 0, ...items.map(all)) * 1.06, cw = (w - L) / Math.max(1, items.length), bw = Math.max(2, Math.min(28, cw - 3)), y = (v: number) => 8 + (1 - v / top) * (h - 8), xs = (i: number) => L + cw * (i + 0.5)
+  if (!items.some(o => all(o) > 0)) return <div ref={ref} className="empty small"><p>Nothing recorded in this period.</p></div>
+  const a = at == null ? null : items[at]; let last = -99
+  return <div className="chart" ref={ref} tabIndex={0} role="img" aria-label={`${label}. Use the arrow keys to read values.`} onPointerMove={e => setAt(Math.min(items.length - 1, Math.max(0, Math.floor((e.clientX - ref.current!.getBoundingClientRect().left - L) / cw))))} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)}
+    onKeyDown={e => { const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (n) { e.preventDefault(); setAt(v => Math.min(items.length - 1, Math.max(0, (v ?? items.length) + n))) } }}>
+    {w > 0 && <svg width={w} height={h + 26}>
+      {ticks(0, top, 4).map(v => <g key={v}><line x1={L} x2={w} y1={y(v)} y2={y(v)} className="grid" /><text x={L - 8} y={y(v) + 4} textAnchor="end" className="ax">{fmt(v + 0)}</text></g>)}
+      {items.map((o, i) => { let from = 0; const show = o.tick && xs(i) - last > 9 + o.tick.length * 6.6; if (show) last = xs(i)
+        return <g key={o.key}>{at === i && <rect x={xs(i) - cw / 2} y={0} width={cw} height={h} rx={Math.min(6, cw / 2)} className="colhi" />}{o.parts.map((v, k) => { const y1 = y(from), y0 = y(from += v), gap = k ? 1.5 : 0; return y1 - y0 - gap > 0.5 && <rect key={k} x={xs(i) - bw / 2} y={y0} width={bw} height={y1 - y0 - gap} rx={Math.min(3, (y1 - y0 - gap) / 2, bw / 2)} fill={paint(hues[k])} /> })}{show && <text x={xs(i)} y={h + 20} textAnchor="middle" className="ax">{o.tick}</text>}</g> })}
+      {aim != null && <g><line x1={L} x2={w} y1={y(aim)} y2={y(aim)} className="refline" /><text x={L + 4} y={y(aim) - 6} className="ax">{aimName}</text></g>}
+    </svg>}
+    {a && <Pop x={xs(at!)} w={w} title={a.title} rows={[...names.map((n, k): [string, string, string] => [n, fmt(a.parts[k]), hues[k]]), ...(a.rows ?? [])]} />}
   </div>
 }
 

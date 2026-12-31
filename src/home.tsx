@@ -3,7 +3,7 @@ import type { Settings } from '../shared/types.ts'
 import { useApp } from './store.tsx'
 import { Btn, Modal, Switch } from './ui.tsx'
 
-export const BLOCKS = [['quote', 'Quote of the day'], ['day', 'Your day', 'session, activity and recovery'], ['score', 'Run score', 'on days with a run'], ['week', 'This week', 'planned and done'], ['health', 'Health numbers'], ['weight', 'Weight goal'], ['map', 'Year map', 'every active day of the year'], ['share', 'Picture to share']] as const
+export const BLOCKS = [['quote', 'Quote of the day'], ['scores', 'Your scores', 'fitness, VO₂ max and sleep, past 4 weeks'], ['day', 'Your day', 'session, activity and recovery'], ['score', 'Run score', 'on days with a run'], ['week', 'This week', 'planned and done'], ['health', 'Health numbers'], ['weight', 'Weight goal'], ['map', 'Year map', 'every active day of the year'], ['share', 'Picture to share']] as const
 export type Block = (typeof BLOCKS)[number][0]
 export const TILES = [['steps', 'Steps'], ['sleep', 'Sleep'], ['battery', 'Body Battery'], ['stress', 'Stress'], ['rhr', 'Resting heart rate'], ['hrv', 'HRV']] as const
 const OFF = ['weight', 'map']

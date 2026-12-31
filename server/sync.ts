@@ -4,6 +4,7 @@ import { byYear, meta, sportOf } from '../shared/data.ts'
 import * as garmin from './garmin.ts'
 import type { Store } from '../shared/store.ts'
 import { signature } from '../shared/routematch.ts'
+import { FLOW_V, flowOf } from '../shared/mafview.ts'
 
 const HISTORY = 400 // days of health data to import
 export interface Progress { step: 'activities' | 'health' | 'runs' | 'done'; done: number; total: number; lastSync: string | null }
@@ -65,14 +66,14 @@ async function step(s: Store, today: string, fresh: number): Promise<Progress> {
 async function readRun(s: Store, a: Activity) {
   const { stream, ...found } = await garmin.fit(a.id)
   await s.put(`stream_${a.id}`, stream)
-  await saveActs(s, [{ ...a, ...found, sig: signature(stream.shape) }])
+  await saveActs(s, [{ ...a, ...found, sig: signature(stream.shape), flow: flowOf(stream) }])
   return stream
 }
-/** Marks the route of runs read by an older version, from the outline already stored. Asks Garmin for nothing. True when none is left. */
+/** Marks the route and the heart-rate flow of runs read by an older version, from the recording already stored. Asks Garmin for nothing. True when none is left. */
 async function fillSigs(s: Store, until: number) {
-  const todo = (await byYear<Activity>(s, 'acts_')).filter(a => sportOf(a.typeKey) === 'run' && a.hist !== undefined && a.sig === undefined)
+  const todo = (await byYear<Activity>(s, 'acts_')).filter(a => sportOf(a.typeKey) === 'run' && a.hist !== undefined && (a.sig === undefined || a.flow === undefined || (a.flow && a.flow.v !== FLOW_V)))
   const got: Activity[] = []
-  for (let i = 0; i < todo.length && Date.now() < until; i += 20) got.push(...await Promise.all(todo.slice(i, i + 20).map(async a => ({ ...a, sig: signature((await s.get<Stream>(`stream_${a.id}`))?.shape) }))))
+  for (let i = 0; i < todo.length && Date.now() < until; i += 20) got.push(...await Promise.all(todo.slice(i, i + 20).map(async a => { const st = await s.get<Stream>(`stream_${a.id}`); return { ...a, sig: a.sig ?? signature(st?.shape), flow: flowOf(st) } })))
   if (got.length) await saveActs(s, got)
   return got.length === todo.length
 }

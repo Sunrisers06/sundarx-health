@@ -8,7 +8,8 @@ import type { Store } from '../shared/store.ts'
 import { clockIn, due, evening, morning } from '../shared/remind.ts'
 import { defaultState } from '../shared/defaults.ts'
 import { buildPlan } from '../shared/plan.ts'
-import { sampleData, sampleShape } from '../shared/sample.ts'
+import { sampleData, sampleShape, sampleStream } from '../shared/sample.ts'
+import { FLOW_V, flowOf } from '../shared/mafview.ts'
 import { routes, signature } from '../shared/routematch.ts'
 import { runsOf } from '../shared/maf.ts'
 
@@ -76,6 +77,11 @@ describe('route outlines', () => {
     const s = memory(), run = (id: number, x = {}) => ({ id, typeKey: 'running', start: '2026-05-01 07:00:00', km: 5, hist: null, ...x }), shape = sampleShape(1)
     await s.put('acts_2026', [run(1), run(2), run(3, { hist: undefined }), run(4, { sig: 'old' }), run(5, { typeKey: 'walking' })]); await s.put('stream_1', { shape }); await catchUp(s)
     expect((await s.get<{ sig?: string }[]>('acts_2026'))!.map(a => a.sig)).toEqual([signature(shape), '', undefined, 'old', undefined]); expect(signature(shape).length).toBe(100)
+  })
+  it('come with the heart-rate flow, which is added to runs that already had an outline', async () => {
+    const s = memory(), run = (id: number, x = {}) => ({ id, typeKey: 'running', start: '2026-05-01 07:00:00', km: 5, hist: null, ...x }), st = sampleStream(1, 6, 140)
+    await s.put('acts_2026', [run(1, { sig: 'old' }), run(2, { sig: 'old', flow: { v: FLOW_V, up: [1] } }), run(3)]); await s.put('stream_1', st); await catchUp(s)
+    const [a, b, c] = (await s.get<{ sig?: string; flow?: unknown }[]>('acts_2026'))!; expect(a).toMatchObject({ sig: 'old', flow: flowOf(st) }); expect(b.flow).toEqual({ v: FLOW_V, up: [1] }); expect(c).toMatchObject({ sig: '', flow: null })
   })
   it('repeat in the sample data', () => { const g = routes(sampleData('2026-12-30').activities); expect(g.length).toBeGreaterThan(1); expect(g[0].runs.length).toBeGreaterThan(10) })
 })

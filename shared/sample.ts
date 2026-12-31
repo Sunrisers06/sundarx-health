@@ -1,6 +1,7 @@
 import { BEST_M, PACE_FROM, type Activity, type AppData, type Day, type Hist, type Stream } from './types.ts'
 import { addDays, range, weekday } from './dates.ts'
 import { signature } from './routematch.ts'
+import { flowOf } from './mafview.ts'
 
 function rng(seed: number) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 } }
 
@@ -45,7 +46,7 @@ export function sampleData(today: string): AppData {
     if (weekday(d) === 1 || r() < 0.25 || d === today) continue
     const km = +(weekday(d) === 0 ? 6 + r() * 2 : 3 + r() * 1.6).toFixed(2), hr = Math.round(136 + r() * 12)
     const id = Number(d.replaceAll('-', '')), st = sampleStream(id, km, hr), hist = histOf(st)
-    activities.push({ id, name: 'Morning run', sport: 'run', typeKey: 'running', start: `${d} 06:40:00`, km, sec: st.t.length * 10, hr: Math.round(st.hr.reduce<number>((n, h) => n + h!, 0) / st.hr.length), maxHr: Math.max(...(st.hr as number[])), hist, ...detail(st, km, r()), sig: signature(sampleShape(id)), kcal: Math.round(km * 78), vo2: 45 })
+    activities.push({ id, name: 'Morning run', sport: 'run', typeKey: 'running', start: `${d} 06:40:00`, km, sec: st.t.length * 10, hr: Math.round(st.hr.reduce<number>((n, h) => n + h!, 0) / st.hr.length), maxHr: Math.max(...(st.hr as number[])), hist, ...detail(st, km, r()), sig: signature(sampleShape(id)), flow: flowOf(st), kcal: Math.round(km * 78), vo2: 45 })
   }
   return { activities: activities.reverse(), days, profile: { fullName: 'Sample Runner' }, lastSync: null }
 }

@@ -19,6 +19,8 @@ import { Profile, useCoach } from '../coach.tsx'
 import { quoteFor } from '../quotes.ts'
 import { FeelRow, ScoreCard } from '../track.tsx'
 import { homeOf, HomeSheet, type Block } from '../home.tsx'
+import { SurpriseNote } from '../planmore.tsx'
+import { ScoresCard } from '../scores.tsx'
 import { YearMap } from '../yearmap.tsx'
 import { WeekCard } from './review.tsx'
 import { WeightCard } from './tracking.tsx'
@@ -94,14 +96,14 @@ export function Today({ arg }: { arg: string }) {
 
   const planText = !planned || planned.paused ? '' : planned.km > 0 ? `Plan: ${title(planned).toLowerCase()} of ${km(planned.km)} km${live ? '' : st === 'missed' ? ', missed' : done ? ', done' : ''}` : 'Plan: day off'
   const blocks: Record<Block, ReactNode> = {
-    quote: <QuoteCard d={d} />,
+    quote: <QuoteCard d={d} />, scores: live && <ScoresCard />,
     day: <>
       <section className="card todaycard">
         <div className="today-l">
           {one ? <Act a={acts[0]} shape={tracks.get(acts[0].id)?.shape} onPicture={toPicture} note={planText} /> : acts.length > 0 || !live ? <><div className="today-top"><div><h2>{acts.length ? `${acts.length} activities` : 'No activity'}</h2><p>{planText || (acts.length ? 'Recorded by your watch' : 'Nothing was recorded on this day')}</p></div></div>
             {acts.length > 0 ? <><p className="hero">{total.km >= 0.1 ? km(total.km) : clock(total.sec)}{total.km >= 0.1 && <span>km</span>}</p><p className="sub">{total.km >= 0.1 && `${clock(total.sec)} in total`}{total.kcal > 0 && `${total.km >= 0.1 ? ', ' : ''}${int(total.kcal)} kcal`}</p></> : before && <div className="row"><Btn onClick={() => to(before)}>Go to {short(before)}, your last activity before</Btn></div>}</>
           : <><div className="today-top"><span className={cx('blob lg', KIND_HUE[planned?.kind ?? 'off'])}><PI size={24} /></span><div><h2>{planned?.paused ? 'Plan paused' : planned ? title(planned) : 'Day off'}</h2><p>Nothing recorded yet today</p></div></div>
-            {planned && planned.km > 0 && !planned.paused ? <><p className="hero">{km(planned.km)}<span>km</span></p><p className="sub">About {w!.min} minutes, main part at {Math.round(w!.lo)} to {Math.round(w!.hi)} bpm</p><Profile w={w!} g={gear} big /></>
+            {planned && planned.km > 0 && !planned.paused ? <><p className="hero">{km(planned.km)}<span>km</span></p><p className="sub">About {w!.min} minutes, main part at {Math.round(w!.lo)} to {Math.round(w!.hi)} bpm</p><Profile w={w!} g={gear} big /><SurpriseNote d={d} /></>
             : <><p className="hero words">{planned?.paused ? 'Your plan is on hold' : 'Rest well'}</p><p className="sub">{next ? `Next: ${title(next).toLowerCase()} of ${km(next.km)} km on ${dayLong(next.d)}` : ''}</p></>}
             <div className="row">{planned && planned.km > 0 && !planned.paused && <Btn onClick={() => go('plan')}>See every step</Btn>}{planned && planned.kind !== 'race' && <Btn onClick={() => setEdit(true)}><PencilSimple />Change today</Btn>}{before && <Btn onClick={() => to(before)}>Last activity, {short(before)}</Btn>}</div></>}
         </div>

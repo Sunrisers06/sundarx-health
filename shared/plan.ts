@@ -31,6 +31,32 @@ function testDates(s: Settings) {
   }))
 }
 
+/** Long-run goals, one after the other. Each is kept for four weeks before the next one is started. */
+export const BIG_STEPS = [10, 15, 21.1]
+/** `BIG_SHARE`: a long run is at most this part of its week, so the week grows with it. */
+export const BIG_HOLD = 4, BIG_SHARE = 0.6
+/** The long run of each week on the way to a goal and after it. Call it once a week, in order. */
+function bigRuns(big: NonNullable<PlanEdits['big']>, limit: (d: string) => number, ran: (d: string, km: number) => boolean) {
+  const down = (x: number) => Math.floor(x * 10 + 1e-6) / 10
+  let steps: number[] | null = null, at = 0, held = -1, since = 0 // held < 0 = still growing
+  return (d: string, light: boolean): number => {
+    const lim = limit(d)
+    steps ??= [...BIG_STEPS.filter(k => k < big.km && lim / GUARD < k * 0.95), big.km]
+    if (held >= 0) {
+      held++; since++
+      if (at < steps.length - 1 && held >= BIG_HOLD && !light) { at++; held = -1 }
+      else if (light) return half(steps[at] * 0.7)
+      else if (since < big.every) return half(steps[at] * 0.65)
+      else if (lim >= steps[at]) { if (ran(d, steps[at])) since = 0; return steps[at] }
+      else held = -1 // the distance was lost, so grow back to it
+    }
+    if (light) return Math.max(3, half((lim / GUARD) * 0.7))
+    const x = lim >= steps[at] ? steps[at] : down(lim)
+    if (x === steps[at] && ran(d, x)) { held = 0; since = 0 }
+    return x
+  }
+}
+
 const longShare = (m: number) => (m < 3 ? 0.3 : m < 6 ? 0.34 : m < 9 ? 0.32 : 0.36)
 export const TEST_KM = 5
 
@@ -91,6 +117,8 @@ export function buildPlan(s: Settings, edits: PlanEdits, runs: Activity[], today
     byDate.set(d, { d, ...(o ?? base), base, edited: !!o, paused: false, pre: true, fasterLocked: false, overGuard: false })
   }
 
+  // On days behind you only a run you really did counts as reaching the distance.
+  const grow = edits.big && bigRuns(edits.big, d => limit(d, true), (d, k) => d >= today || Math.max(0, ...range(weekStart(d), addDays(weekStart(d), 6)).map(x => actual.get(x) ?? 0)) >= k * 0.95)
   let carry = 0
   const weeks: Week[] = starts.map((start, i) => {
     const dates = range(start, addDays(start, 6))
@@ -113,7 +141,9 @@ export function buildPlan(s: Settings, edits: PlanEdits, runs: Activity[], today
     const long = raced ? undefined : open.find(d => weekday(d) === s.longDay && normal.length >= 3)
     const test = raced ? undefined : open.find(d => tests.has(d))
     if (test) put(test, 'test', TEST_KM)
-    if (long && long !== test && dates.filter(inYear).length >= 5) put(long, 'long', (kept.length ? targets[i] : want) * (normal.length <= 3 ? 0.44 : normal.length === 4 ? 0.38 : longShare(monthOf(long))))
+    const goal = grow && long && long !== test && dates.filter(inYear).length >= 5 && long >= edits.big!.from && !near.get(start) ? grow(long, isLight(i)) : undefined
+    if (goal && long) { if (!kept.length) left = Math.max(left, goal / BIG_SHARE - [...km.values()].reduce((n, x) => n + x, 0)); km.set(long, goal); kind.set(long, 'long'); left -= goal }
+    else if (long && long !== test && dates.filter(inYear).length >= 5) put(long, 'long', (kept.length ? targets[i] : want) * (normal.length <= 3 ? 0.44 : normal.length === 4 ? 0.38 : longShare(monthOf(long))))
     const easy = open.filter(d => !km.has(d))
     const shape = [1, 0.9, 1.1, 0.95, 1.05]
     easy.forEach((d, j) => {

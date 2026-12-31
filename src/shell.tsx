@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowsClockwise, Barbell, Bell, CalendarDots, ChartLine, ClipboardText, Footprints, GearSix, Heartbeat, House, List, MagnifyingGlass, Medal, Moon, SignOut, Sneaker, SoccerBall, Sun, Trophy, X } from '@phosphor-icons/react'
+import { ArrowsClockwise, Barbell, Bell, CalendarDots, ChartLine, ClipboardText, Footprints, Gauge, GearSix, Heartbeat, House, List, MagnifyingGlass, Medal, Moon, SignOut, Sneaker, SoccerBall, Sun, Trophy, X } from '@phosphor-icons/react'
 import { addDays, monthOf, MONTHS_LONG, short, diffDays } from '../shared/dates.ts'
 import { reviewWeek } from '../shared/review.ts'
 import { shoeUse } from '../shared/track.ts'
@@ -14,6 +14,7 @@ import { Btn, cx, IconBtn, Tips, ToastView } from './ui.tsx'
 import { Journey } from './charts.tsx'
 import { Today } from './pages/today.tsx'
 import { Runs } from './pages/runs.tsx'
+import { MafPage } from './pages/maf.tsx'
 import { Activities } from './pages/activities.tsx'
 import { SPORT_ICON } from './pages/picture.tsx'
 import { Stats } from './pages/stats.tsx'
@@ -27,7 +28,7 @@ import { Gym } from './pages/gym.tsx'
 import { SettingsPage } from './pages/settings.tsx'
 
 export const PAGES = [
-  ['today', 'Today', House, Today], ['runs', 'Runs', Footprints, Runs], ['activities', 'Activities', SoccerBall, Activities], ['stats', 'Statistics', ChartLine, Stats], ['plan', 'Plan', CalendarDots, PlanPage], ['review', 'Review', ClipboardText, Review], ['health', 'Health', Heartbeat, Health], ['tracking', 'Tracking', Sneaker, Tracking],
+  ['today', 'Today', House, Today], ['maf', 'MAF progress', Gauge, MafPage], ['runs', 'Runs', Footprints, Runs], ['activities', 'Activities', SoccerBall, Activities], ['stats', 'Statistics', ChartLine, Stats], ['plan', 'Plan', CalendarDots, PlanPage], ['review', 'Review', ClipboardText, Review], ['health', 'Health', Heartbeat, Health], ['tracking', 'Tracking', Sneaker, Tracking],
   ['challenges', 'Challenges', Medal, Challenges], ['rewards', 'Rewards', Trophy, Rewards], ['gym', 'Gym', Barbell, Gym], ['settings', 'Settings', GearSix, SettingsPage],
 ] as const
 export type PageId = (typeof PAGES)[number][0]

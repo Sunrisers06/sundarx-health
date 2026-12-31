@@ -11,6 +11,7 @@ import { useApp } from './store.tsx'
 import { Btn, Calendar, Card, cx, Modal, Stepper, Switch } from './ui.tsx'
 import { clock, int, km, pace } from './format.ts'
 import { dayLong, KIND_HUE, KIND_ICON } from './pages/shared.tsx'
+import { SurpriseNote } from './planmore.tsx'
 import './plan.css'
 
 /** Everything the plan screens need from the coach, worked out once per change. */
@@ -48,6 +49,7 @@ export function SessionCard({ d, onEdit, onOff }: { d: string; onEdit: () => voi
       {x.km > 0 && !x.paused && <dl><div><dt>Distance</dt><dd>{km(x.km)}<small>km</small></dd></div><div><dt>Time</dt><dd>{w.min < 100 ? w.min : clock(w.min * 60).slice(0, -3)}<small>{w.min < 100 ? 'min' : 'h'}</small></dd></div><div data-tip={'Training load\nMinutes times effort (TRIMP), the same number as in Statistics'} tabIndex={0}><dt>Load</dt><dd>{w.load}</dd></div></dl>}
       {can && x.kind !== 'race' && <div className="row sess-go">{x.kind !== 'off' && <Btn onClick={onOff}><Bed />Day off</Btn>}<Btn onClick={onEdit}><PencilSimple />Change</Btn></div>}</header>
     {st === 'done' || st === 'partial' || st === 'extra' ? <Result d={d} id={w.id} ceil={ceil} /> : null}
+    <SurpriseNote d={d} />
     {x.paused ? <p className="muted">No running on this day. Get well, or enjoy the trip.</p> : <div className={cx('sess-b', !w.steps.length && 'rest')}>
       {w.steps.length > 0 && <div><Profile w={w} g={gear} big />
         <ol className="steps">{w.steps.map((t, i) => <li key={i}><u className={cx('k', t.hi > ceil ? 'coral' : t.part === 'main' ? 'green' : 'aqua')} /><div><b>{t.name}</b>{t.note && <small>{t.note}</small>}</div><span>{t.min} min<small>{km(t.km)} km</small></span><span>{bpm(t.lo, t.hi)}<small>bpm</small></span><span data-tip={gear.guess ? 'A gentle guess\nRun a few times inside your band, then this uses your own pace' : 'Expected pace\nFrom your own MAF pace of the last 60 days. Heart rate always wins over pace'} tabIndex={0}>{pace(t.pace)}<small>/km</small></span></li>)}</ol></div>}

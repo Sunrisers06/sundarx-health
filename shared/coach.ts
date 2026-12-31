@@ -135,7 +135,7 @@ export function sessions(plan: Plan, s: Settings, edits: PlanEdits): Map<string,
       out.set(x.d, mine && can?.includes(mine) ? mine
         : x.kind === 'off' || x.kind === 'test' || x.kind === 'race' ? x.kind
         : x.kind === 'tempo' ? (turn === 2 ? 'blocks' : turn === 3 ? 'steady' : 'reps')
-        : x.kind === 'long' ? (!quiet && (phase === 1 || phase === 3) && turn === 3 ? 'longup' : 'long')
+        : x.kind === 'long' ? (!edits.big && !quiet && (phase === 1 || phase === 3) && turn === 3 ? 'longup' : 'long')
         : x === star ? special : hard(addDays(x.d, -1)) ? 'recovery' : 'easy')
     }
   })

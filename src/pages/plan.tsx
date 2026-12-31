@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ArrowUUpLeft, Bed, CaretLeft, CaretRight, CheckCircle, DotsSixVertical, DownloadSimple, Lock, Pause as PauseIcon, Play, XCircle, Barbell } from '@phosphor-icons/react'
+import { ArrowRight, ArrowUUpLeft, Bed, Briefcase, Gift, CaretLeft, CaretRight, CheckCircle, DotsSixVertical, DownloadSimple, Lock, Pause as PauseIcon, Play, XCircle, Barbell } from '@phosphor-icons/react'
 import type { Kind, RaceDay } from '../../shared/types.ts'
 import { addDays, DAYS, DAYS_LONG, diffDays, iso, monthOf, MONTHS_LONG, range, short, weekday, weekStart } from '../../shared/dates.ts'
 import { buildPlan, KIND_NAME, kmBetween, kmOn, monthGoal, outlook, spreadFor, statusOf, type Session } from '../../shared/plan.ts'
@@ -13,6 +13,8 @@ import { int, km } from '../format.ts'
 import { PageHead } from '../head.tsx'
 import { DaySheet, KIND_HUE, KIND_ICON, dayLong } from './shared.tsx'
 import { Season } from './season.tsx'
+import { BusySheet, LongGoal, SurpriseSet } from '../planmore.tsx'
+import { isOpen, surpriseOn } from '../../shared/surprise.ts'
 
 type View = 'week' | 'month' | 'year' | 'set'
 
@@ -20,7 +22,7 @@ const viewOf = (arg: string): View => (arg === 'year' || arg === 'month' || arg 
 export function PlanPage({ arg }: { arg: string }) {
   const { state, plan, runs, today, ceil, update, undo, canUndo } = useApp(), s = state.settings
   const y0 = `${s.year}-01-01`, y1 = `${s.year}-12-31`, inYear = (d: string) => (d < y0 ? y0 : d > y1 ? y1 : d)
-  const [view, setView] = useState<View>(viewOf(arg)), [at, setAt] = useState(today), [edit, setEdit] = useState<string | null>(null), [pause, setPause] = useState(false)
+  const [view, setView] = useState<View>(viewOf(arg)), [at, setAt] = useState(today), [edit, setEdit] = useState<string | null>(null), [pause, setPause] = useState(false), [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState<string | null>(null), [over, setOver] = useState<string | null>(null)
   const { gear, ids, work } = useCoach(), sums = useMemo(() => weekSums(plan, ids, gear, s, state.plan), [plan, ids, gear, s, state.plan]), [sel, setSel] = useState<string | null>(null), [race, setRace] = useState<RaceDay | 'new' | null>(null), panel = useRef<HTMLDivElement>(null)
   useEffect(() => { setView(viewOf(arg)) }, [arg])
@@ -45,13 +47,14 @@ export function PlanPage({ arg }: { arg: string }) {
     <div className="planstats"><Card><dl><dt>Run in {s.year}</dt><dd>{km(o.actual)}<small>km</small></dd></dl></Card><Card><dl><dt>Year target</dt><dd>{int(s.yearTarget)}<small>km</small></dd></dl></Card><Card><dl><dt>On plan you reach</dt><dd>{int(o.forecast)}<small>km</small></dd></dl></Card><Card><dl><dt>Heart-rate band</dt><dd>{ceil - 10}–{ceil}<small>bpm</small></dd></dl></Card></div>
 
     {(view === 'week' || view === 'month') && <Card title={title} className="cal-card" side={<>{view === 'week' && wk && <span className="muted">{km(wk.sessions.reduce((n, x) => n + x.km, 0))} km{wk.near === 'race' ? ', race week' : wk.near === 'taper' ? ', taper' : wk.light ? ', lighter week' : ''}</span>}{view === 'month' && <span className="muted">{km(kmBetween(runs, iso(s.year, m, 1), iso(s.year, m + 1, 0)))} of {state.bank?.goals[m] ?? monthGoal(plan, s, m, state.plan.rate)} km</span>}
-      <span className="row tight"><IconBtn label="Earlier" onClick={() => move(-1)}><CaretLeft weight="bold" /></IconBtn><Btn onClick={() => setAt(today)}>Today</Btn><IconBtn label="Later" onClick={() => move(1)}><CaretRight weight="bold" /></IconBtn></span></>}>
+      <span className="row tight">{view === 'week' && addDays(week, 6) >= today && <Btn onClick={() => setBusy(true)}><Briefcase />Busy days</Btn>}<IconBtn label="Earlier" onClick={() => move(-1)}><CaretLeft weight="bold" /></IconBtn><Btn onClick={() => setAt(today)}>Today</Btn><IconBtn label="Later" onClick={() => move(1)}><CaretRight weight="bold" /></IconBtn></span></>}>
       {view === 'week' && <div className="week">{range(week, addDays(week, 6)).map(d => { const x = plan.byDate.get(d), pre = !x || d < s.started || d > y1; if (pre) return <div key={d} className="day blank"><header><b>{DAYS[weekday(d)]}</b><span>{Number(d.slice(8))}</span></header>{kmOn(runs, d) > 0.5 && <p>{km(kmOn(runs, d))} km run</p>}</div>
-        const { st, did } = cell(x), I = KIND_ICON[x.kind], can = d >= today && !x.paused, w = work(x), add = wk ? extraOn(wk, d, s) : null, isRace = x.kind === 'race'
+        const { st, did } = cell(x), I = KIND_ICON[x.kind], can = d >= today && !x.paused, w = work(x), add = wk ? extraOn(wk, d, s) : null, isRace = x.kind === 'race', gift = surpriseOn(plan, state.plan, d)
         return <div key={d} className={cx('day', x.paused ? 'none' : KIND_HUE[x.kind], d === today && 'now', over === d && drag !== d && 'over', shown === d && 'sel', st)} onClick={() => open(d)} draggable={can && !isRace} onDragStart={e => { setDrag(d); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', d) }} onDragEnd={() => { setDrag(null); setOver(null) }} onDragOver={e => { if (drag && can) { e.preventDefault(); setOver(d) } }} onDragLeave={() => setOver(null)} onDrop={e => { e.preventDefault(); if (drag && can) swap(drag, d); setDrag(null); setOver(null) }}>
           <header><b>{DAYS[weekday(d)]}</b><span>{Number(d.slice(8))}</span>{can && !isRace && <DotsSixVertical className="grip" weight="bold" aria-hidden />}</header>
           <I size={26} /><h3><button type="button" aria-expanded={shown === d}>{x.paused ? 'Paused' : isRace ? nearRace(state.plan, d)?.name ?? 'Race' : w.name}</button></h3>{x.km > 0 && !x.paused && <><p className="day-km">{km(x.km)}<small>km</small></p><p className="day-s">{w.min} min <br /><span className="wide-in">{Math.round(w.lo)}–{Math.round(w.hi)} bpm</span></p><Profile w={w} g={gear} /></>}
           {!x.paused && (s.gym && s.gymDays.includes(weekday(d)) ? <p className="day-g"><Barbell size={14} />Gym</p> : add && <p className="day-g"><Barbell size={14} />{add.name}</p>)}
+          {gift && <p className="day-g gift"><Gift size={14} weight="fill" />{isOpen(state.plan, d, today) ? gift.name : 'Surprise'}</p>}
           {x.fasterLocked && <p className="day-g" data-tip={'Faster run\nOpens when your MAF pace improves by 1% over eight weeks'} tabIndex={0}><Lock size={14} />Faster run</p>}
           <footer>{st === 'done' || st === 'extra' ? <span><CheckCircle />{km(did)} km run</span> : st === 'missed' ? <span><XCircle />Missed</span> : st === 'partial' ? <span>{km(did)} km run</span> : null}
             {can && <div className="row tight" onClick={e => e.stopPropagation()}><button type="button" className="mini" onClick={() => (isRace ? setRace(nearRace(state.plan, d) ?? null) : setEdit(d))}>Change</button>{x.kind !== 'off' && !isRace && <button type="button" className="mini" aria-label={`Take ${dayLong(d)} off`} data-tip="Take this day off" onClick={() => update(`${DAYS_LONG[weekday(d)]} is a day off`, q => { q.plan.overrides[d] = { kind: 'off', km: 0 } })}><Bed size={15} /></button>}</div>}</footer>
@@ -71,16 +74,18 @@ export function PlanPage({ arg }: { arg: string }) {
     {(view === 'week' || view === 'month') && <Totals />}
     {view === 'year' && <div className="blocks"><RaceCard onOpen={r => setRace(r ?? 'new')} /></div>}
 
-    {view === 'set' && <div className="two adjust2">
+    {view === 'set' && <div className="two adjust2"><div className="pmcol">
+      <LongGoal />
       <Card title="Your weekly pattern"><div className="field col"><b>Running days</b><div className="chips days">{[1, 2, 3, 4, 5, 6, 0].map(d => { const on = !s.offDays.includes(d), n = 7 - s.offDays.length, lock = on ? n <= 3 : n >= 6; return <button type="button" key={d} aria-pressed={on} disabled={lock} data-tip={lock ? (on ? 'Keep at least three running days' : 'Keep one day off a week. Free another day first') : on ? `Make ${DAYS_LONG[d]} a day off` : `Run on ${DAYS_LONG[d]}`} onClick={() => setDays(on ? [...s.offDays, d] : s.offDays.filter(v => v !== d))}>{DAYS[d]}</button> })}</div><small>{7 - s.offDays.length} runs a week. Off: {s.offDays.map(d => DAYS_LONG[d]).join(', ')}</small></div>
         <div className="field col"><b>Move the day off</b><div className="chips days">{[1, 2, 3, 4, 5, 6, 0].map(d => <button type="button" key={d} aria-pressed={s.offDays.length === 1 && s.offDays[0] === d} onClick={() => setDays([d])}>{DAYS[d]}</button>)}</div></div>
         <div className="field col"><b>Long run</b><div className="chips days">{[1, 2, 3, 4, 5, 6, 0].filter(d => !s.offDays.includes(d)).map(d => <button type="button" key={d} aria-pressed={d === s.longDay} onClick={() => setDays(s.offDays, d)}>{DAYS[d]}</button>)}</div></div>
-        <div className="field"><div><b>Strength and mobility</b><small>Two short home sessions a week, away from hard runs</small></div><Switch label="Strength and mobility" on={s.extras !== false} onChange={v => update(v ? 'Strength and mobility are on' : 'Strength and mobility are off', q => { q.settings.extras = v })} /></div></Card>
+        <div className="field"><div><b>Strength and mobility</b><small>Two short home sessions a week, away from hard runs</small></div><Switch label="Strength and mobility" on={s.extras !== false} onChange={v => update(v ? 'Strength and mobility are on' : 'Strength and mobility are off', q => { q.settings.extras = v })} /></div></Card></div>
+      <div className="pmcol"><SurpriseSet />
       <YearTarget />
       <RaceCard onOpen={r => setRace(r ?? 'new')} />
       <ToCalendar />
-    </div>}
-    {edit && <DaySheet d={edit} onClose={() => setEdit(null)} />}{pause && <PauseSheet onClose={() => setPause(false)} />}{race && <RaceSheet race={race === 'new' ? undefined : race} onClose={() => setRace(null)} />}
+    </div></div>}
+    {edit && <DaySheet d={edit} onClose={() => setEdit(null)} />}{pause && <PauseSheet onClose={() => setPause(false)} />}{busy && <BusySheet week={week} onClose={() => setBusy(false)} />}{race && <RaceSheet race={race === 'new' ? undefined : race} onClose={() => setRace(null)} />}
   </>
 }
 
@@ -113,7 +118,7 @@ function ToCalendar() {
 function YearTarget() {
   const { state, runs, today, plan, update, ctx } = useApp(), s = state.settings, [v, setV] = useState(s.yearTarget)
   const lastYear = kmBetween(runs, `${s.year - 1}-01-01`, `${s.year - 1}-12-31`), years = new Map<string, number>(); runs.forEach(r => years.set(r.start.slice(0, 4), (years.get(r.start.slice(0, 4)) ?? 0) + r.km))
-  const best = [...years].filter(([y]) => Number(y) < s.year).sort((a, b) => b[1] - a[1])[0], after = useMemo(() => { const n = structuredClone(state); n.settings.yearTarget = v; const k = settle(ctx, n); return buildPlan(k.settings, k.plan, runs, today) }, [v]) // eslint-disable-line
+  const best = [...years].filter(([y]) => Number(y) < s.year).sort((a, b) => b[1] - a[1])[0], after = useMemo(() => { const n = structuredClone(state); n.settings.yearTarget = v; const k = settle(ctx, n); return buildPlan(k.settings, k.plan, runs, today) }, [v, state, runs, today]) // eslint-disable-line
   const peak = (p: typeof plan) => Math.max(...p.weeks.map(w => w.km)), edits = Object.keys(state.plan.overrides).filter(d => d >= today).length
   return <Card title="Year target"><div className="field"><div><b>Distance in {s.year}</b><small>{s.year - 1}: {int(lastYear)} km{best ? `. Best year: ${int(best[1])} km in ${best[0]}` : ''}</small></div><Stepper label="year target" value={v} onChange={setV} step={50} min={100} max={5000} unit="km" /></div>
     <dl className="change"><div><dt>Average week</dt><dd>{km(s.yearTarget / 52.14)} km<ArrowRight weight="bold" size={14} /><b>{km(v / 52.14)} km</b></dd></div><div><dt>Biggest week</dt><dd>{km(peak(plan))} km<ArrowRight weight="bold" size={14} /><b>{km(peak(after))} km</b></dd></div></dl>
